@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="de-CH">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Schubsi">
+<title>Schubsi</title>
+<style>
+  :root { --g:#36b864; --gd:#23864a; --b:#3a8ee0; --bd:#2363a6; --bg:#e6f0f7; --ink:#2f3e4e; --edge:#b6c8d8; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--ink);
+    font-family:"Trebuchet MS","Avenir Next",system-ui,sans-serif;
+    -webkit-user-select:none; user-select:none; -webkit-touch-callout:none;
+    touch-action:manipulation; overflow:hidden; }
+  .screen { position:fixed; inset:0; display:flex; flex-direction:column; }
+  .hidden { display:none !important; }
+
+  /* Levelauswahl */
+  #select { align-items:center; justify-content:center; gap:12px; padding:20px; overflow-y:auto; }
+  .title-row { display:flex; align-items:center; gap:18px; }
+  h1 { font-size:clamp(40px, 9vh, 76px); margin:0; letter-spacing:2px; }
+  .sub { font-size:clamp(16px, 3.2vh, 26px); margin:0 0 14px; text-align:center; }
+  #levelGrid { display:grid; grid-template-columns:repeat(10, minmax(0, 78px)); gap:clamp(6px, 1.4vw, 14px); width:min(100%, 920px); justify-content:center; }
+  .lvl { width:100%; aspect-ratio:1; max-height:13vh; border-radius:22%; border:none; font-size:clamp(18px, 4.2vh, 34px); font-weight:bold;
+    font-family:inherit; background:#fff; color:var(--ink); box-shadow:0 6px 0 var(--edge); cursor:pointer; }
+  .lvl:active:not(.soon) { transform:translateY(4px); box-shadow:0 2px 0 var(--edge); }
+  .lvl.soon { opacity:.35; background:#d6e2ec; box-shadow:none; cursor:default; }
+
+  /* Spiel */
+  header { display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 16px 4px; }
+  #levelTitle { flex:1; text-align:center; font-size:28px; font-weight:bold; }
+  .btn { border:none; border-radius:18px; padding:12px 22px; font-size:22px; font-weight:bold; font-family:inherit;
+    background:#fff; color:var(--ink); box-shadow:0 5px 0 var(--edge); cursor:pointer; }
+  .btn:active { transform:translateY(4px); box-shadow:0 1px 0 var(--edge); }
+  #btnRestart { background:#ffd56b; box-shadow:0 5px 0 #d1a536; }
+  #btnHint { background:#fff3c4; box-shadow:0 5px 0 #d8c27a; }
+  #toast { position:absolute; top:4px; left:50%; transform:translateX(-50%); z-index:2; pointer-events:none; white-space:nowrap;
+    background:#fffaf0; border-radius:16px; padding:8px 18px; font-size:22px; font-weight:bold; box-shadow:0 4px 0 var(--edge); }
+  .hintbtn { animation:hintpulse .7s ease-in-out infinite; outline:5px solid #ffcf3f; outline-offset:2px; }
+  @keyframes hintpulse { 50% { transform:scale(1.12); } }
+  .winhints { font-size:22px; margin:-8px 0 16px; }
+  /* Spielbereich: Das Spielfeld nutzt den ganzen Platz. Die Steuerkreuze liegen in den unteren Ecken
+     (niedrige Bildschirme: links und rechts in der Mitte). resize() wählt die Anordnung mit dem grössten Spielfeld. */
+  #play { flex:1; min-height:0; position:relative; margin:0 10px 10px; }
+  #board { position:absolute; inset:0; }
+  #cv { position:absolute; inset:0; width:100%; height:100%; }
+  .dpad { --k:62px; position:absolute; bottom:2px; display:grid; grid-template-columns:repeat(3, var(--k)); grid-template-rows:repeat(3, var(--k)); gap:5px; touch-action:none; z-index:1; }
+  .dpad.green { left:8px; } .dpad.blue { right:8px; }
+  @media (max-height:640px) {
+    #logo { width:120px !important; height:60px !important; }
+    #select { gap:6px; padding:10px; }
+    header { padding:6px 12px 2px; }
+    #levelTitle { font-size:20px; }
+    .btn { padding:8px 14px; font-size:17px; }
+    #play { margin:0 6px 6px; }
+    .dpad { --k:clamp(38px, 12vh, 52px); bottom:auto; top:50%; transform:translateY(-50%); gap:4px; }
+    .dpad.green { left:4px; } .dpad.blue { right:4px; }
+    .dpad button { font-size:22px; border-radius:14px; }
+    .dpad .mid { margin:10px; }
+    /* Gewonnen-Karte kompakt, damit sie aufs iPhone passt */
+    .card { padding:10px 26px 14px; border-radius:22px; box-shadow:0 6px 0 var(--edge); }
+    #winPic { width:110px !important; height:55px !important; }
+    .card h2 { font-size:32px; margin:0 0 4px; }
+    .winhints { font-size:16px; margin:0 0 8px; }
+    .btn.big { font-size:22px; padding:9px 28px; }
+    .btn.small { margin-top:8px; font-size:15px; padding:6px 14px; }
+  }
+  @media (max-height:360px) {
+    #winPic { display:none; }
+    .card { padding:8px 22px 10px; }
+  }
+  .dpad button { border:none; border-radius:20px; font-size:30px; color:#fff; cursor:pointer; touch-action:none; }
+  .dpad.green button { background:var(--g); box-shadow:0 6px 0 var(--gd); }
+  .dpad.blue  button { background:var(--b); box-shadow:0 6px 0 var(--bd); }
+  .dpad button.pressed { transform:translateY(4px); box-shadow:0 2px 0 rgba(0,0,0,.25); }
+  .dpad .mid { border-radius:50%; margin:14px; opacity:.45; }
+  .dpad.green .mid { background:var(--g); }
+  .dpad.blue  .mid { background:var(--b); }
+  .dpad.hint button { animation:pulse 1s ease-in-out infinite; }
+  @keyframes pulse { 50% { transform:scale(1.1); } }
+
+  .overlay { position:absolute; inset:0; z-index:3; background:rgba(40,60,80,.35); display:flex; align-items:center; justify-content:center; overflow:auto; }
+  .card { background:#fffaf0; border-radius:30px; padding:22px 44px 26px; text-align:center; box-shadow:0 10px 0 var(--edge); }
+  .card h2 { font-size:58px; margin:2px 0 18px; }
+  .btn.big { font-size:36px; padding:16px 44px; background:var(--g); color:#fff; box-shadow:0 6px 0 var(--gd); }
+  .btn.small { display:block; margin:18px auto 0; font-size:18px; }
+
+  #rotate { display:none; position:fixed; inset:0; z-index:10; background:var(--bg);
+    align-items:center; justify-content:center; text-align:center; font-size:38px; font-weight:bold; }
+  @media (orientation:portrait) and (max-width:1100px) { #rotate { display:flex; } }
+</style>
+</head>
+<body>
+
+<div id="select" class="screen">
+  <div class="title-row"><canvas id="logo" width="440" height="220" style="width:220px;height:110px"></canvas><h1>Schubsi</h1></div>
+  <p class="sub">Zu zweit: Bringt beide Pinguine in ihr Iglu!</p>
+  <div id="levelGrid"></div>
+</div>
+
+<div id="game" class="screen hidden">
+  <header>
+    <button id="btnLevels" class="btn">☰ Levels</button>
+    <div id="levelTitle"></div>
+    <button id="btnHint" class="btn">💡 Tipp</button>
+    <button id="btnRestart" class="btn">↻ Nochmal</button>
+  </header>
+  <div id="play">
+    <div id="board"><canvas id="cv"></canvas><div id="toast" class="hidden"></div></div>
+    <div class="dpad green" data-p="g">
+      <span></span><button data-d="up">▲</button><span></span>
+      <button data-d="left">◀</button><span class="mid"></span><button data-d="right">▶</button>
+      <span></span><button data-d="down">▼</button><span></span>
+    </div>
+    <div class="dpad blue" data-p="b">
+      <span></span><button data-d="up">▲</button><span></span>
+      <button data-d="left">◀</button><span class="mid"></span><button data-d="right">▶</button>
+      <span></span><button data-d="down">▼</button><span></span>
+    </div>
+  </div>
+  <div id="win" class="overlay hidden">
+    <div class="card">
+      <canvas id="winPic" width="440" height="220" style="width:220px;height:110px"></canvas>
+      <h2>Geschafft!</h2>
+      <p id="winHints" class="winhints"></p>
+      <button id="btnNext" class="btn big">Weiter ▶</button>
+      <button id="btnWinLevels" class="btn small">☰ Levels</button>
+    </div>
+  </div>
+</div>
+
+<div id="rotate"><div>↻<br>Bitte iPad drehen</div></div>
+
+<!-- ============================================================
+     LEVELS  (Inhalt – hier neue Levels anlegen oder ändern)
+     ------------------------------------------------------------
+     Jede Zeile gleich lang. Links Grün, rechts Blau, dazwischen die Mittelwand.
+       .  Boden              #  Mauer
+       |  Mittelwand         =  Durchreiche (nur Kisten und Schlüssel passen durch)
+       g  grüner Schubsi     b  blauer Schubsi
+       G  grünes Häuschen    B  blaues Häuschen
+       X  grüner Schlüssel   x  grünes Schloss   (ohne Schloss ist das Häuschen offen)
+       Y  blauer Schlüssel   y  blaues Schloss
+       k  Kiste
+       p q r  Druckplatten   P Q R  passende Türen (p öffnet P usw.)
+       o  Loch (mit Kiste füllen)      i  Eis (man rutscht)
+       l  Hebel (umlegen durch Drauflaufen)
+       A  Hebeltür, anfangs zu         Z  Hebeltür, anfangs offen
+       ^ v < >  Einbahn-Pfeile (nur in Pfeilrichtung)
+     ============================================================ -->
+<script id="levels">
+const LEVELS = [
+  { nr: 1, name: "Hallo Schubsi", map: [
+    ".......|.......",
+    ".g.....|.....b.",
+    ".......|.......",
+    ".....G.|.B.....",
+    ".......|.......",
+  ]},
+  { nr: 2, name: "Um die Ecke", map: [
+    "g.#....|....#.b",
+    "..#.##.|.##.#..",
+    "..#..#.|.#..#..",
+    ".....#G|B#.....",
+    "###..#.|.#..###",
+  ]},
+  { nr: 3, name: "Kiste im Weg", map: [
+    "#######|#######",
+    "g.k....|....k.b",
+    "#####.#|#.#####",
+    "#####G#|#B#####",
+  ]},
+  { nr: 4, name: "Ab ins Schloss", map: [
+    ".......|.......",
+    "g..X.xG|By.Y..b",
+    ".......|.......",
+  ]},
+  { nr: 5, name: "Kistenstau", map: [
+    "g......|......b",
+    ".....##|##.....",
+    "...kk.G|B.kk...",
+    ".....##|##.....",
+    ".......|.......",
+  ]},
+  { nr: 6, name: "Ich halte die Tür", map: [
+    ".......|......b",
+    "g....G.|.......",
+    ".......|###P###",
+    "..p....|.B.....",
+    ".......|.......",
+  ]},
+  { nr: 7, name: "Du hilfst mir, ich helfe dir", map: [
+    "g......|......b",
+    ".....q.|.......",
+    "###P###|###Q###",
+    ".......|.......",
+    ".G.....|.p...B.",
+  ]},
+  { nr: 8, name: "Die Kiste hilft", map: [
+    "g......|......b",
+    ".k...q.|.p.....",
+    "###P###|###Q###",
+    ".......|.......",
+    ".G.....|.....B.",
+  ]},
+  { nr: 9, name: "Warte auf mich", map: [
+    "g......|......b",
+    ".......|.......",
+    "..p....|###P###",
+    ".......|.......",
+    "....q..|###Q###",
+    ".......|.......",
+    "G......|B......",
+  ]},
+  { nr: 10, name: "Die Durchreiche", map: [
+    "g......|......b",
+    ".......|..p....",
+    "...k...=.......",
+    "#P#####|.####Q#",
+    "#G#####|q####B#",
+  ]},
+  { nr: 11, name: "Falscher Schlüssel", map: [
+    "g......|......b",
+    ".......|.......",
+    ".......=..X....",
+    ".......|.......",
+    "....#Gx|.....B.",
+  ]},
+  { nr: 12, name: "Schlüsseltausch", map: [
+    "g......|......b",
+    ".......|.......",
+    "...Y...=...X...",
+    ".......|.......",
+    "#G#...x|y...#B#",
+  ]},
+  { nr: 13, name: "Hin und zurück", map: [
+    "g.#####|......b",
+    "..X....=.......",
+    ".#####.|.......",
+    ".......=.......",
+    "......x|.......",
+    "#####.G|.....B.",
+  ]},
+  { nr: 14, name: "Gegenverkehr", map: [
+    "g......|......b",
+    ".......|.......",
+    "..k....=....X..",
+    ".......|.##Q###",
+    "......x|q##....",
+    "G......|###.B..",
+  ]},
+  { nr: 15, name: "Achtung Ecke", map: [
+    "g......|......b",
+    ".......|.......",
+    "...X...|...Y...",
+    ".......|....#Q#",
+    "Gx.....|....#yB",
+    ".....q.|....###",
+  ]},
+  { nr: 16, name: "Wer hält wen?", map: [
+    "g......|......b",
+    ".......|.......",
+    ".......|.....p.",
+    ".......=...k...",
+    "#P####.|####Q##",
+    "#G####q|####.B.",
+  ]},
+  { nr: 17, name: "Platten-Tanz", map: [
+    "g......|......b",
+    "..p....|.......",
+    ".......|###P###",
+    "....q..|.......",
+    "###R###|###Q###",
+    ".......|.r.....",
+    "...G...|....B..",
+  ]},
+  { nr: 18, name: "Schlüssel im Kasten", map: [
+    "g......|......b",
+    ".......|.p.....",
+    ".Gx....|.......",
+    "......q|###Q###",
+    "###P###|.......",
+    "....X..|.......",
+    ".......|.....B.",
+  ]},
+  { nr: 19, name: "Zwei Kisten rüber", map: [
+    "g......|r.....b",
+    ".......|..p....",
+    ".k.k...=.......",
+    "#####P#|.###Q##",
+    "#####G#|q###.RB",
+  ]},
+  { nr: 20, name: "Loch an Loch", map: [
+    "g....q.|......b",
+    "..k....|.......",
+    ".......=...k...",
+    "######o|###Q###",
+    "######o|.......",
+    "######G|...B...",
+  ]},
+  { nr: 21, name: "Jede Kiste zählt", map: [
+    "g..####|####..b",
+    ".k..k..|.#..p..",
+    "..k....=.......",
+    "o##q###|o######",
+    "P######|Q######",
+    "G######|B######",
+  ]},
+  { nr: 22, name: "Rutschpartie", map: [
+    "giiiiii|i#.i.ib",
+    "###.i.i|ii#.i#.",
+    "#i.#i#.|iii.ii#",
+    "i.ii.ii|##i##ii",
+    ".#ii#ii|iiip.i.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 23, name: "Halt mich auf!", map: [
+    "gi#i#.i|i.i#iib",
+    ".#k#ii.|iiiikii",
+    "iii##i.=ii.ii..",
+    "iiii#ii|i#.iii.",
+    "#iii.iq|p#ii#ii",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 24, name: "Umgelegt", map: [
+    "g...l..|....l.b",
+    "###Z###|###A###",
+    ".......|.......",
+    "###A###|###Z###",
+    "..l.G..|...B...",
+  ]},
+  { nr: 25, name: "Hin und her", map: [
+    "g......|l.....b",
+    "###Z###|###A###",
+    "###A###|###Z###",
+    "......l|.......",
+    "G......|...B...",
+  ]},
+  { nr: 26, name: "Einbahnstrasse", map: [
+    "g......|..<##.b",
+    "#.#v.#.|#..^..#",
+    "...#^.v|vv^..##",
+    "..#....|#v.p.>.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 27, name: "Kein Zurück", map: [
+    "g#..#..|.v....b",
+    ".k.....|.##..k.",
+    "...<...=#<..>.>",
+    ".v.#...|.......",
+    "#.o.#.q|p...o..",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 28, name: "Eis und Loch", map: [
+    "g..i.i.|i...iib",
+    "#k#iiki|#ki.ik#",
+    "iiii.##|ii.o.ii",
+    ".i..#ii|.ii###i",
+    ".#.iiiq|p..iiii",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 29, name: "Hebel-Labyrinth", map: [
+    "g......|##..#.b",
+    "<.#v.l.|..>.l..",
+    "###Z###|###A###",
+    "###A###|###Z###",
+    "......#|#>^vl.#",
+    "....#.#|#......",
+    "G....v#|^#.B..v",
+  ]},
+  { nr: 30, name: "Schubsi-Meisterprüfung", map: [
+    "g.iv.v.|l#v.i#b",
+    "ii..i#.|.#i.i..",
+    "ii.Y.>i=.iiX.#.",
+    ".<#...x|y.ii###",
+    "###Z###|###A###",
+    "###A###|###Z###",
+    "..i.i.l|#.#.#..",
+    "G#...#.|.i.B<.i",
+  ]},
+];
+</script>
+
+<!-- ============================================================
+     SPIELREGELN (Engine) – ohne Bildschirm, damit man sie testen kann
+     ============================================================ -->
+<script id="engine">
+const Engine = (() => {
+  const DIRS = { up:[0,-1], down:[0,1], left:[-1,0], right:[1,0] };
+  const ARROW = { "^":"up", "v":"down", "<":"left", ">":"right" };
+  const PLATES = "pqr", DOORS = "PQRAZ";
+
+  function parse(def) {
+    const rows = def.map, h = rows.length, w = rows[0].length;
+    const tiles = [], players = {}, objects = [], houses = {}, locks = {}, plates = {};
+    rows.forEach((r, y) => {
+      if (r.length !== w) throw new Error(`Level "${def.name}": Zeile ${y+1} hat ${r.length} statt ${w} Zeichen`);
+      for (let x = 0; x < w; x++) {
+        const c = r[x];
+        let t = ".";
+        if ("#|=oil^v<>".includes(c)) t = c;
+        else if (c === "g" || c === "b") players[c] = { x, y, inside:false, dir:"down" };
+        else if (c === "G") { houses.g = { x, y }; t = "H"; }
+        else if (c === "B") { houses.b = { x, y }; t = "H"; }
+        else if (c === "X") objects.push({ kind:"key", color:"g", x, y });
+        else if (c === "Y") objects.push({ kind:"key", color:"b", x, y });
+        else if (c === "x") { locks.g = { x, y }; t = "x"; }
+        else if (c === "y") { locks.b = { x, y }; t = "y"; }
+        else if (c === "k") objects.push({ kind:"box", x, y });
+        else if (PLATES.includes(c)) { t = c; (plates[c] = plates[c] || []).push([x, y]); }
+        else if (DOORS.includes(c)) t = c;
+        else if (c !== "." && c !== " ") throw new Error(`Level "${def.name}": unbekanntes Zeichen "${c}"`);
+        tiles.push(t);
+      }
+    });
+    for (const c of ["g","b"]) {
+      if (!players[c]) throw new Error(`Level "${def.name}": Schubsi ${c} fehlt`);
+      if (!houses[c]) throw new Error(`Level "${def.name}": Häuschen ${c.toUpperCase()} fehlt`);
+    }
+    objects.forEach((o, i) => { o.id = i; o.gone = false; });
+    return { w, h, tiles, players, objects, houses, locks, plates,
+             solved: { g: !locks.g, b: !locks.b }, filled: {}, lever: false };
+  }
+
+  // Feld, wie es jetzt ist (ein gefülltes Loch ist Boden)
+  function tileAt(s, x, y) {
+    if (x < 0 || y < 0 || x >= s.w || y >= s.h) return "#";
+    const i = y * s.w + x, t = s.tiles[i];
+    return (t === "o" && s.filled[i]) ? "." : t;
+  }
+  const objAt = (s, x, y) => s.objects.find(o => !o.gone && o.x === x && o.y === y);
+  const playerAt = (s, x, y) => ["g","b"].find(c => { const p = s.players[c]; return !p.inside && p.x === x && p.y === y; });
+  const occupied = (s, x, y) => !!objAt(s, x, y) || !!playerAt(s, x, y);
+  const plateOccupied = (s, letter) => (s.plates[letter] || []).some(([x, y]) => occupied(s, x, y));
+  function doorOpen(s, x, y) {
+    const t = tileAt(s, x, y);
+    if (occupied(s, x, y)) return true;
+    if (t === "A") return s.lever;
+    if (t === "Z") return !s.lever;
+    return plateOccupied(s, t.toLowerCase());
+  }
+  const houseColorAt = (s, x, y) => ["g","b"].find(c => s.houses[c].x === x && s.houses[c].y === y);
+  const arrowOk = (t, dir) => !ARROW[t] || ARROW[t] === dir;
+
+  function canObjectEnter(s, o, x, y, dir) {
+    const t = tileAt(s, x, y);
+    if (t === "#" || t === "|" || t === "H") return false;
+    if (t === "o" && o.kind !== "box") return false;            // Schlüssel fallen nicht ins Loch
+    if (DOORS.includes(t) && !doorOpen(s, x, y)) return false;
+    if (!arrowOk(t, dir)) return false;
+    return !occupied(s, x, y);
+  }
+  function canPlayerEnter(s, c, x, y, dir) {
+    const t = tileAt(s, x, y);
+    if (t === "#" || t === "|" || t === "=" || t === "o") return false;
+    if (t === "H") return houseColorAt(s, x, y) === c && s.solved[c];
+    if (DOORS.includes(t) && !doorOpen(s, x, y)) return false;
+    if (!arrowOk(t, dir)) return false;
+    return !playerAt(s, x, y);
+  }
+  function doorSnapshot(s) {
+    const out = [];
+    s.tiles.forEach((t, i) => { if (DOORS.includes(t)) out.push(doorOpen(s, i % s.w, Math.floor(i / s.w))); });
+    return out;
+  }
+
+  // Ein Ding ist auf (x,y) angekommen: Loch füllen, Schloss öffnen, auf Eis weiterrutschen
+  function settleObject(s, o, dir, events) {
+    const [dx, dy] = DIRS[dir];
+    for (;;) {
+      const i = o.y * s.w + o.x, t = tileAt(s, o.x, o.y);
+      if (t === "o" && o.kind === "box") { s.filled[i] = true; o.gone = true; events.push("fill"); return; }
+      if (o.kind === "key" && s.locks[o.color] && s.locks[o.color].x === o.x && s.locks[o.color].y === o.y) {
+        o.gone = true; s.solved[o.color] = true; events.push("unlock:" + o.color); return;
+      }
+      if (t !== "i" || !arrowOk(t, dir)) return;
+      const nx = o.x + dx, ny = o.y + dy;
+      if (!canObjectEnter(s, o, nx, ny, dir)) return;
+      o.x = nx; o.y = ny; if (!events.includes("slide")) events.push("slide");
+    }
+  }
+  // Schubsi ist auf ein Feld gekommen: Häuschen, Hebel, Eis
+  function settlePlayer(s, c, dir, events) {
+    const p = s.players[c], [dx, dy] = DIRS[dir];
+    for (;;) {
+      const t = tileAt(s, p.x, p.y);
+      if (t === "H") { p.inside = true; events.push("home:" + c); return; }
+      if (t === "l") { s.lever = !s.lever; events.push("lever"); return; }
+      if (t !== "i") return;
+      const nx = p.x + dx, ny = p.y + dy;
+      if (objAt(s, nx, ny) || !canPlayerEnter(s, c, nx, ny, dir)) return;
+      p.x = nx; p.y = ny; if (!events.includes("slide")) events.push("slide");
+    }
+  }
+
+  // Ein Schritt. Gibt {moved, events} zurück.
+  function move(s, c, dirName) {
+    const p = s.players[c];
+    if (p.inside) return { moved:false, events:[] };
+    const [dx, dy] = DIRS[dirName];
+    p.dir = dirName;
+    if (!arrowOk(tileAt(s, p.x, p.y), dirName)) return { moved:false, events:["bump"] };
+    const nx = p.x + dx, ny = p.y + dy;
+    const before = doorSnapshot(s);
+    const events = [];
+    const o = objAt(s, nx, ny);
+    if (o) {
+      const tx = nx + dx, ty = ny + dy;
+      if (!arrowOk(tileAt(s, nx, ny), dirName) || !canObjectEnter(s, o, tx, ty, dirName)) return { moved:false, events:["bump"] };
+      o.x = tx; o.y = ty;
+      settleObject(s, o, dirName, events);
+      // In die Durchreiche passt Schubsi nicht: er schubst nur und bleibt stehen.
+      if (canPlayerEnter(s, c, nx, ny, dirName) && !objAt(s, nx, ny)) {
+        p.x = nx; p.y = ny; events.unshift("push"); settlePlayer(s, c, dirName, events);
+      } else events.unshift("shove");
+    } else {
+      if (!canPlayerEnter(s, c, nx, ny, dirName)) return { moved:false, events:["bump"] };
+      p.x = nx; p.y = ny; events.push("step");
+      settlePlayer(s, c, dirName, events);
+    }
+    const after = doorSnapshot(s);
+    if (after.some((v, i) => v && !before[i])) events.push("door_open");
+    if (after.some((v, i) => !v && before[i])) events.push("door_close");
+    if (s.players.g.inside && s.players.b.inside) events.push("win");
+    return { moved:true, events };
+  }
+
+  function clone(s) {
+    return { ...s, players:{ g:{ ...s.players.g }, b:{ ...s.players.b } },
+             objects: s.objects.map(o => ({ ...o })), solved:{ ...s.solved }, filled:{ ...s.filled } };
+  }
+  function key(s) {
+    const pk = c => { const p = s.players[c]; return p.inside ? "in" : p.x + "," + p.y; };
+    return pk("g") + ";" + pk("b") + ";" + s.objects.map(o => o.gone ? "-" : o.x + "," + o.y).join(";") +
+      ";" + Object.keys(s.filled).sort().join(",") + ";" + (s.lever ? 1 : 0);
+  }
+  // Breitensuche: kürzeste Lösung (für Tests und später für Tipps)
+  function solve(def, limit = 400000) {
+    const start = parse(def);
+    const seen = new Map([[key(start), null]]);
+    let frontier = [start];
+    while (frontier.length && seen.size < limit) {
+      const next = [];
+      for (const s of frontier) {
+        for (const c of ["g","b"]) for (const d of Object.keys(DIRS)) {
+          const n = clone(s);
+          const r = move(n, c, d);
+          if (!r.moved) continue;
+          const k = key(n);
+          if (seen.has(k)) continue;
+          seen.set(k, { prev:key(s), step:[c, d] });
+          if (r.events.includes("win")) {
+            const path = []; let cur = k;
+            while (seen.get(cur)) { const e = seen.get(cur); path.unshift(e.step); cur = e.prev; }
+            return { solved:true, moves:path, explored:seen.size };
+          }
+          next.push(n);
+        }
+      }
+      frontier = next;
+    }
+    return { solved:false, explored:seen.size };
+  }
+
+  return { DIRS, ARROW, parse, move, clone, key, solve, tileAt, objAt, plateOccupied, doorOpen, houseColorAt };
+})();
+</script>
+
+<!-- ============================================================
+     LÖSER (für den Tipp-Knopf und die Tests) – gleiche Regeln wie die Engine
+     ============================================================ -->
+<script id="solver">
+const FastSolver = (() => {
+const DIRN = ["up", "down", "left", "right"];
+const ARROWD = { "^": 0, "v": 1, "<": 2, ">": 3 };
+
+function compile(def) {
+  const rows = def.map, h = rows.length, w = rows[0].length, n = w * h;
+  const tile = [], players = [-1, -1], objs = [], kind = [], color = [], houseOf = new Array(n).fill(-1);
+  const plates = { p: [], q: [], r: [] }, lock = [-1, -1], holes = [];
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const c = rows[y][x], i = y * w + x; let t = ".";
+    if ("#|=oil^v<>".includes(c)) { t = c; if (c === "o") holes.push(i); }
+    else if (c === "g") players[0] = i; else if (c === "b") players[1] = i;
+    else if (c === "G") { t = "H"; houseOf[i] = 0; } else if (c === "B") { t = "H"; houseOf[i] = 1; }
+    else if (c === "X" || c === "Y") { objs.push(i); kind.push("key"); color.push(c === "X" ? 0 : 1); }
+    else if (c === "k") { objs.push(i); kind.push("box"); color.push(-1); }
+    else if (c === "x") { t = "x"; lock[0] = i; } else if (c === "y") { t = "y"; lock[1] = i; }
+    else if ("pqr".includes(c)) { t = c; plates[c].push(i); }
+    else if ("PQRAZ".includes(c)) t = c;
+    tile.push(t);
+  }
+  if (holes.length > 6) throw new Error("höchstens 6 Löcher pro Level");
+  if (n > 125) throw new Error("Level zu gross für den Löser (höchstens 125 Felder, z. B. 15 × 8)");
+  const holeBit = new Array(n).fill(0); holes.forEach((i, k) => holeBit[i] = 1 << k);
+  const nb = [];
+  for (let i = 0; i < n; i++) { const x = i % w, y = (i / w) | 0;
+    nb.push([y > 0 ? i - w : -1, y < h - 1 ? i + w : -1, x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1]); }
+  const keyIdx = [-1, -1]; kind.forEach((k, j) => { if (k === "key") keyIdx[color[j]] = j; });
+  return { w, h, n, tile, players, objs, kind, color, houseOf, plates, lock, nb, keyIdx, holeBit };
+}
+
+const IN = 126, GONE = 127;
+function makeSolver(L) {
+  const NO = L.objs.length, S = 2 + NO + 1, EX = S - 1;    // letzter Platz: Löcher (Bits) * 2 + Hebel
+  const occ = (st, c) => { for (let i = 0; i < EX; i++) if (st[i] === c) return true; return false; };
+  const plateOcc = (st, l) => L.plates[l].some(c => occ(st, c));
+  const lever = st => st[EX] & 1;
+  const tileOf = (st, c) => { const t = L.tile[c]; return (t === "o" && (st[EX] >> 1) & L.holeBit[c]) ? "." : t; };
+  const isDoor = t => t === "P" || t === "Q" || t === "R" || t === "A" || t === "Z";
+  function doorOpen(st, c) {
+    if (occ(st, c)) return true; const t = L.tile[c];
+    if (t === "A") return !!lever(st); if (t === "Z") return !lever(st);
+    return plateOcc(st, t.toLowerCase());
+  }
+  const solved = (st, who) => L.lock[who] < 0 || st[2 + L.keyIdx[who]] === GONE;
+  const arrowOk = (t, d) => !(t in ARROWD) || ARROWD[t] === d;
+  const objAt = (st, c) => { for (let i = 2; i < EX; i++) if (st[i] === c) return i; return -1; };
+  function canObj(st, j, c, d) {
+    if (c < 0) return false; const t = tileOf(st, c);
+    if (t === "#" || t === "|" || t === "H") return false;
+    if (t === "o" && L.kind[j] !== "box") return false;
+    if (isDoor(t) && !doorOpen(st, c)) return false;
+    if (!arrowOk(t, d)) return false;
+    return !occ(st, c);
+  }
+  function canPlayer(st, who, c, d) {
+    if (c < 0) return false; const t = tileOf(st, c);
+    if (t === "#" || t === "|" || t === "=" || t === "o") return false;
+    if (t === "H") return L.houseOf[c] === who && solved(st, who);
+    if (isDoor(t) && !doorOpen(st, c)) return false;
+    if (!arrowOk(t, d)) return false;
+    return st[1 - who] !== c;
+  }
+  function settleObj(st, oi, d) {
+    const j = oi - 2;
+    for (;;) {
+      const c = st[oi], t = tileOf(st, c);
+      if (t === "o" && L.kind[j] === "box") { st[EX] |= L.holeBit[c] << 1; st[oi] = GONE; return; }
+      if (L.kind[j] === "key" && L.lock[L.color[j]] === c) { st[oi] = GONE; return; }
+      if (t !== "i") return;
+      const nc = L.nb[c][d]; if (!canObj(st, j, nc, d)) return;
+      st[oi] = nc;
+    }
+  }
+  function settlePlayer(st, who, d) {
+    for (;;) {
+      const c = st[who], t = tileOf(st, c);
+      if (t === "H") { st[who] = IN; return; }
+      if (t === "l") { st[EX] ^= 1; return; }
+      if (t !== "i") return;
+      const nc = L.nb[c][d]; if (nc < 0 || objAt(st, nc) >= 0 || !canPlayer(st, who, nc, d)) return;
+      st[who] = nc;
+    }
+  }
+  function move(st, who, d) {
+    const p = st[who]; if (p === IN) return null;
+    if (!arrowOk(tileOf(st, p), d)) return null;
+    const nc = L.nb[p][d]; if (nc < 0) return null;
+    const oi = objAt(st, nc), ns = st.slice();
+    if (oi >= 0) {
+      const tc = L.nb[nc][d];
+      if (!arrowOk(tileOf(st, nc), d) || !canObj(st, oi - 2, tc, d)) return null;
+      ns[oi] = tc; settleObj(ns, oi, d);
+      if (canPlayer(ns, who, nc, d) && objAt(ns, nc) < 0) { ns[who] = nc; settlePlayer(ns, who, d); }
+    } else {
+      if (!canPlayer(st, who, nc, d)) return null;
+      ns[who] = nc; settlePlayer(ns, who, d);
+    }
+    return ns;
+  }
+  const enc = st => { let k = 0; for (let i = S - 1; i >= 0; i--) k = k * 128 + st[i]; return k; };
+  const dec = k => { const st = new Array(S); for (let i = 0; i < S; i++) { st[i] = k % 128; k = Math.floor(k / 128); } return st; };
+  if (S > 7) throw new Error("zu viele Dinge im Level für den Prüfer (höchstens 4 Kisten/Schlüssel)");
+  function bfs(movers, goal, limit) {
+    const start = [...L.players, ...L.objs, 0];
+    const seen = new Set([enc(start)]); let fr = [enc(start)], depth = 0;
+    while (fr.length) {
+      depth++; const nx = [];
+      for (const k of fr) { const st = dec(k);
+        for (const who of movers) for (let d = 0; d < 4; d++) {
+          const ns = move(st, who, d); if (!ns) continue;
+          if (goal(ns)) return { ok: true, depth, states: seen.size };
+          const e = enc(ns); if (seen.has(e)) continue;
+          if (seen.size >= limit) return { ok: null, depth, states: seen.size };
+          seen.add(e); nx.push(e);
+        }
+      }
+      fr = nx;
+    }
+    return { ok: false, depth, states: seen.size };
+  }
+  // Anteil Sackgassen: Spielstände, von denen aus man nicht mehr gewinnen kann
+  function traps(limit = 400000) {
+    const start = enc([...L.players, ...L.objs, 0]);
+    const id = new Map([[start, 0]]), keys = [start], rev = [[]], win = [];
+    for (let q = 0; q < keys.length; q++) {
+      if (keys.length > limit) return null;
+      const st = dec(keys[q]);
+      if (st[0] === IN && st[1] === IN) { win.push(q); continue; }
+      for (const who of [0, 1]) for (let d = 0; d < 4; d++) {
+        const ns = move(st, who, d); if (!ns) continue;
+        const e = enc(ns); let j = id.get(e);
+        if (j === undefined) { j = keys.length; id.set(e, j); keys.push(e); rev.push([]); }
+        rev[j].push(q);
+      }
+    }
+    const good = new Uint8Array(keys.length); const qu = [...win]; win.forEach(i => good[i] = 1);
+    while (qu.length) { const i = qu.pop(); for (const p of rev[i]) if (!good[p]) { good[p] = 1; qu.push(p); } }
+    let g = 0; for (const v of good) g += v;
+    return { states: keys.length, trapShare: 1 - g / keys.length };
+  }
+  // Tipp: nächster Schritt ab einem beliebigen Spielstand (Breitensuche, merkt sich den ersten Zug)
+  function hint(start, limit = 3e6) {
+    if (start[0] === IN && start[1] === IN) return { type: "won" };
+    const first = new Map([[enc(start), -1]]); let fr = [enc(start)];
+    while (fr.length) {
+      const nx = [];
+      for (const k of fr) { const st = dec(k), f0 = first.get(k);
+        for (const who of [0, 1]) for (let d = 0; d < 4; d++) {
+          const ns = move(st, who, d); if (!ns) continue;
+          const f = f0 < 0 ? who * 4 + d : f0;
+          if (ns[0] === IN && ns[1] === IN) return { type: "move", who: f >> 2, dir: DIRN[f & 3] };
+          const e = enc(ns); if (first.has(e)) continue;
+          if (first.size >= limit) return { type: "toobig" };
+          first.set(e, f); nx.push(e);
+        }
+      }
+      fr = nx;
+    }
+    return { type: "deadend" };
+  }
+  return {
+    hint, traps, IN, GONE,
+    full: (limit = 1.6e7) => bfs([0, 1], st => st[0] === IN && st[1] === IN, limit),
+    solo: (who, limit = 5e6) => bfs([who], st => st[who] === IN, limit),
+  };
+}
+
+
+  // Spielstand der Engine in die Zahlenform des Lösers umwandeln
+  function fromEngine(s, L) {
+    const pos = p => p.inside ? IN : p.y * s.w + p.x;
+    let holes = 0; for (const i in s.filled) holes |= L.holeBit[+i];
+    return [pos(s.players.g), pos(s.players.b), ...s.objects.map(o => o.gone ? GONE : o.y * s.w + o.x), (holes << 1) | (s.lever ? 1 : 0)];
+  }
+  return { compile, makeSolver, fromEngine, IN, GONE, DIRN };
+})();
+</script>
+
+<!-- ============================================================
+     TON: eigener Jubel (Aufnahme der Lehrperson, hoch verzerrt, MP3)
+     ============================================================ -->
+<script id="sound">
+const JUBEL_MP3 = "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";
+</script>
+
+<!-- ============================================================
+     BILDSCHIRM, STEUERUNG, TON
+     ============================================================ -->
+<script id="ui">
+(() => {
+  const $ = id => document.getElementById(id);
+  const cv = $("cv"), ctx = cv.getContext("2d");
+  const COL = {
+    g: { main:"#36b864", dark:"#1f7a43", light:"#8ee6ac", house:"#d4f3df", roof:"#2a9a55" },
+    b: { main:"#3a8ee0", dark:"#1f5c9e", light:"#9fcdf7", house:"#d7e8fb", roof:"#2f78c4" },
+  };
+  const PAIR = { p:"#f39a1e", q:"#9b5bd6", r:"#e8508f" };
+  const LEVER = "#1fa9a0";
+
+  let state = null, cur = -1, won = false, vis = {}, particles = [];
+  let hintCount = 0, hintShow = null, hintBusy = false, version = 0, worker = null, solverL = null, toastTimer = null;
+  let L = { ts:40, ox:0, oy:0, W:0, H:0 };
+  const blink = { g:0, b:0 }, nextBlink = { g:1500, b:2600 };
+  const lastKey = { g:0, b:0 };
+
+  // ---------- Ton ----------
+  let ac = null, jubelBuf = null, jubelSrc = null;
+  function audio() {
+    if (!ac) {
+      try { ac = new (window.AudioContext || window.webkitAudioContext)(); loadJubel(); } catch (e) {}
+    }
+    if (ac && ac.state === "suspended") ac.resume();
+    return ac;
+  }
+  function loadJubel() {
+    try {
+      if (typeof JUBEL_MP3 === "undefined" || !JUBEL_MP3) return;
+      const bin = atob(JUBEL_MP3), bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      ac.decodeAudioData(bytes.buffer, buf => { jubelBuf = buf; }, () => { jubelBuf = null; });
+    } catch (e) {}
+  }
+  function playJubel() {
+    const a = audio(); if (!a || !jubelBuf) return false;
+    try {
+      if (jubelSrc) jubelSrc.stop();
+      const src = a.createBufferSource(), g = a.createGain();
+      src.buffer = jubelBuf; g.gain.value = 1;
+      src.connect(g).connect(a.destination); src.start();
+      jubelSrc = src; return true;
+    } catch (e) { return false; }
+  }
+  function tone(f, dur, type = "sine", vol = 0.1, f2 = null, delay = 0) {
+    const a = audio(); if (!a) return;
+    const t = a.currentTime + delay, o = a.createOscillator(), g = a.createGain();
+    o.type = type; o.frequency.setValueAtTime(f, t);
+    if (f2) o.frequency.exponentialRampToValueAtTime(f2, t + dur);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g).connect(a.destination); o.start(t); o.stop(t + dur + 0.03);
+  }
+  const SFX = {
+    step: () => tone(620, 0.05, "triangle", 0.05, 720),
+    push: () => tone(190, 0.1, "square", 0.05, 130),
+    shove: () => tone(190, 0.1, "square", 0.05, 130),
+    bump: () => tone(130, 0.07, "sine", 0.08, 95),
+    door_open: () => { tone(660, 0.08, "triangle", 0.09); tone(990, 0.1, "triangle", 0.09, null, 0.07); },
+    door_close: () => { tone(520, 0.08, "triangle", 0.07); tone(350, 0.1, "triangle", 0.07, null, 0.07); },
+    unlock: () => [784, 988, 1319].forEach((f, i) => tone(f, 0.16, "triangle", 0.11, null, i * 0.08)),
+    slide: () => tone(900, 0.25, "sine", 0.05, 500),
+    fill: () => { tone(300, 0.12, "sine", 0.12, 90); tone(500, 0.08, "triangle", 0.06, null, 0.12); },
+    lever: () => { tone(1400, 0.03, "square", 0.06); tone(900, 0.05, "square", 0.06, null, 0.04); },
+    win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.18, "square", 0.05, null, 0.9 + i * 0.12)),
+  };
+  function cheer() {
+    if (playJubel()) return;          // eigene Aufnahme
+    tone(1250, 0.12, "sine", 0.08, 1750); tone(1350, 0.12, "sine", 0.08, 1850, 0.17);
+    try {                             // Ersatz: Computerstimme
+      if ("speechSynthesis" in window) {
+        const u = new SpeechSynthesisUtterance("Schubsi! Schubsi!");
+        u.lang = "de-DE";
+        const v = speechSynthesis.getVoices().find(v => /^de/i.test(v.lang));
+        if (v) u.voice = v;
+        u.pitch = 2; u.rate = 1.15; u.volume = 1;
+        speechSynthesis.cancel(); speechSynthesis.speak(u);
+      }
+    } catch (e) {}
+  }
+
+  // ---------- Bildschirme ----------
+  function showSelect() {
+    $("game").classList.add("hidden"); $("select").classList.remove("hidden");
+    state = null; drawLogo($("logo"));
+  }
+  function buildGrid() {
+    const grid = $("levelGrid");
+    for (let n = 1; n <= 30; n++) {
+      const idx = LEVELS.findIndex(l => l.nr === n);
+      const b = document.createElement("button");
+      b.className = "lvl" + (idx < 0 ? " soon" : "");
+      b.textContent = n;
+      if (idx >= 0) b.addEventListener("click", () => { audio(); startLevel(idx); });
+      grid.appendChild(b);
+    }
+  }
+  function startLevel(i) {
+    cur = i; won = false; particles = [];
+    state = Engine.parse(LEVELS[i]);
+    hintCount = 0; version++; clearHint(); solverL = FastSolver.compile(LEVELS[i]);
+    vis = {};
+    for (const c of ["g","b"]) { const p = state.players[c]; vis[c] = { x:p.x, y:p.y, s:1 }; }
+    state.objects.forEach(o => vis["o" + o.id] = { x:o.x, y:o.y, a:1 });
+    $("levelTitle").textContent = LEVELS[i].nr + " · " + LEVELS[i].name;
+    $("select").classList.add("hidden"); $("game").classList.remove("hidden"); $("win").classList.add("hidden");
+    const hint = LEVELS[i].nr === 1;
+    document.querySelectorAll(".dpad").forEach(d => d.classList.toggle("hint", hint));
+    resize();
+  }
+  function nextIndex() {
+    const nr = LEVELS[cur].nr; let best = -1;
+    LEVELS.forEach((l, i) => { if (l.nr > nr && (best < 0 || l.nr < LEVELS[best].nr)) best = i; });
+    return best;
+  }
+  function goNext() { const n = nextIndex(); n >= 0 ? startLevel(n) : showSelect(); }
+
+  // ---------- Spielzug ----------
+  function act(c, d) {
+    if (!state || won) return;
+    audio();
+    const r = Engine.move(state, c, d);
+    if (r.moved) { version++; clearHint(); }
+    document.querySelector(`.dpad[data-p="${c}"]`).classList.remove("hint");
+    for (const e of r.events) {
+      if (e.startsWith("home:")) cheer();
+      else if (e.startsWith("unlock:")) SFX.unlock();
+      else if (SFX[e]) SFX[e]();
+    }
+    if (r.events.includes("win")) {
+      won = true; confetti();
+      $("winHints").textContent = hintCount === 0 ? "ohne Tipp!" : `mit ${hintCount} ${hintCount === 1 ? "Tipp" : "Tipps"}`;
+      setTimeout(() => { drawWinPic(); $("win").classList.remove("hidden"); }, 1500);
+    }
+  }
+
+  // ---------- Tipp ----------
+  const ARROWS = { up:"▲", down:"▼", left:"◀", right:"▶" };
+  function toast(html, ms) {
+    const t = $("toast"); t.innerHTML = html; t.classList.remove("hidden");
+    clearTimeout(toastTimer); if (ms) toastTimer = setTimeout(() => t.classList.add("hidden"), ms);
+  }
+  function clearHint() {
+    hintShow = null; clearTimeout(toastTimer);
+    $("toast").classList.add("hidden");
+    document.querySelectorAll(".hintbtn").forEach(b => b.classList.remove("hintbtn"));
+  }
+  function getWorker() {
+    if (worker !== null) return worker;
+    try {
+      const code = $("solver").textContent +
+        "\nonmessage = e => { let r; try { r = FastSolver.makeSolver(FastSolver.compile(e.data.def)).hint(e.data.st, 3e6); }" +
+        " catch (err) { r = { type:'error' }; } r.v = e.data.v; postMessage(r); };";
+      worker = new Worker(URL.createObjectURL(new Blob([code], { type:"text/javascript" })));
+      worker.onmessage = e => showHint(e.data);
+      worker.onerror = () => { worker = false; hintBusy = false; askHint(); };
+    } catch (e) { worker = false; }
+    return worker;
+  }
+  function askHint() {
+    if (!state || won || hintBusy) return;
+    audio();
+    clearHint(); hintBusy = true;
+    const msg = { def: LEVELS[cur], st: FastSolver.fromEngine(state, solverL), v: version };
+    const slow = setTimeout(() => { if (hintBusy) toast("Schubsi denkt nach …"); }, 300);
+    const w = getWorker();
+    if (w) { w.postMessage(msg); return; }
+    setTimeout(() => {          // ohne Hintergrund-Rechnung: kleiner rechnen
+      let r; try { r = FastSolver.makeSolver(solverL).hint(msg.st, 1e6); } catch (e) { r = { type:"error" }; }
+      r.v = msg.v; clearTimeout(slow); showHint(r);
+    }, 30);
+  }
+  function showHint(r) {
+    hintBusy = false;
+    if (r.v !== version || !state || won) { $("toast").classList.add("hidden"); return; }   // inzwischen gespielt
+    if (r.type === "move") {
+      hintCount++;
+      const c = r.who === 0 ? "g" : "b";
+      hintShow = { c, dir: r.dir };
+      document.querySelector(`.dpad[data-p="${c}"] button[data-d="${r.dir}"]`).classList.add("hintbtn");
+      toast(`Tipp: <span style="color:${COL[c].dark}">${c === "g" ? "Grün" : "Blau"} ${ARROWS[r.dir]}</span>`);
+      tone(880, 0.1, "sine", 0.07, 1320);
+    } else if (r.type === "deadend") {
+      hintCount++;
+      $("btnRestart").classList.add("hintbtn");
+      toast("Sackgasse! Drückt auf ↻ Nochmal.");
+      tone(300, 0.2, "sine", 0.08, 200);
+    } else {
+      toast("Hier kann ich gerade nicht helfen. Probiert weiter!", 3000);
+    }
+  }
+  $("btnHint").addEventListener("click", askHint);
+
+  // Touch-Steuerkreuze (gedrückt halten = weiterlaufen)
+  document.querySelectorAll(".dpad").forEach(pad => {
+    const c = pad.dataset.p;
+    pad.querySelectorAll("button").forEach(btn => {
+      let t1 = null, rep = null;
+      const stop = () => { btn.classList.remove("pressed"); clearTimeout(t1); clearInterval(rep); };
+      btn.addEventListener("pointerdown", e => {
+        e.preventDefault(); btn.classList.add("pressed"); act(c, btn.dataset.d);
+        t1 = setTimeout(() => { rep = setInterval(() => act(c, btn.dataset.d), 170); }, 380);
+      });
+      ["pointerup","pointercancel","pointerleave"].forEach(ev => btn.addEventListener(ev, stop));
+    });
+  });
+
+  // Tastatur: Grün = W A S D, Blau = Pfeiltasten
+  const KEYS = { w:["g","up"], a:["g","left"], s:["g","down"], d:["g","right"],
+    ArrowUp:["b","up"], ArrowLeft:["b","left"], ArrowDown:["b","down"], ArrowRight:["b","right"] };
+  document.addEventListener("keydown", e => {
+    if (!state) return;
+    if (e.shiftKey && (e.key === "N" || e.key === "n")) { goNext(); return; }   // Lehrperson: Level überspringen
+    if (!$("win").classList.contains("hidden") && e.key === "Enter") { goNext(); return; }
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    const m = KEYS[k]; if (!m) return;
+    e.preventDefault();
+    const now = performance.now();
+    if (e.repeat && now - lastKey[m[0]] < 120) return;
+    lastKey[m[0]] = now;
+    act(m[0], m[1]);
+  });
+
+  $("btnLevels").addEventListener("click", showSelect);
+  $("btnWinLevels").addEventListener("click", showSelect);
+  $("btnRestart").addEventListener("click", () => startLevel(cur));
+  $("btnNext").addEventListener("click", goNext);
+  window.addEventListener("resize", resize);
+  document.addEventListener("gesturestart", e => e.preventDefault());
+
+  // ---------- Zeichnen ----------
+  function resize() {
+    if (!state) return;
+    const r = $("board").getBoundingClientRect(), dpr = window.devicePixelRatio || 1;
+    cv.width = Math.round(r.width * dpr); cv.height = Math.round(r.height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    const pad = document.querySelector(".dpad.green").getBoundingClientRect();
+    const padW = pad.width + 12, m = 7;      // m = Platz für den Rahmen
+    const fit = (x, y, w, h) => {
+      const ts = Math.max(6, Math.floor(Math.min((w - 2 * m) / state.w, (h - 2 * m) / state.h)));
+      return { ts, ox: Math.round(x + (w - ts * state.w) / 2), oy: Math.round(y + (h - ts * state.h) / 2) };
+    };
+    const above = fit(0, 0, r.width, pad.top - r.top - 4);             // Spielfeld über den Steuerkreuzen
+    const between = fit(padW, 0, r.width - 2 * padW, r.height);         // Spielfeld zwischen den Steuerkreuzen
+    const best = between.ts > above.ts ? between : above;
+    L = { ...best, W: r.width, H: r.height };
+  }
+
+  function rr(g, x, y, w, h, r) {
+    w = Math.max(w, 0); h = Math.max(h, 0); r = Math.max(0, Math.min(r, w / 2, h / 2));
+    g.beginPath(); g.moveTo(x + r, y); g.arcTo(x + w, y, x + w, y + h, r); g.arcTo(x + w, y + h, x, y + h, r);
+    g.arcTo(x, y + h, x, y, r); g.arcTo(x, y, x + w, y, r); g.closePath();
+  }
+  function ellipse(g, x, y, rx, ry) { g.beginPath(); g.ellipse(x, y, Math.max(rx, .1), Math.max(ry, .1), 0, 0, Math.PI * 2); }
+
+  // Pinguin mit grossen Augen und Strickmütze (Mützenfarbe = Spielerfarbe)
+  function drawSchubsi(g, cx, cy, r, c, dir, blinking, tilt = 0) {
+    const C = COL[c], d = Engine.DIRS[dir] || [0, 1], lx = d[0] * r * .1;
+    g.fillStyle = "rgba(30,60,90,.15)"; ellipse(g, cx, cy + r * .92, r * .72, r * .17); g.fill();
+    g.save(); g.translate(cx, cy + r * .9); g.rotate(tilt); g.translate(-cx, -(cy + r * .9));
+    // Füsse
+    g.fillStyle = "#f6a23a";
+    for (const sx of [-1, 1]) { ellipse(g, cx + sx * r * .3, cy + r * .9, r * .24, r * .11); g.fill(); }
+    // Flügel
+    g.fillStyle = "#1e2836";
+    for (const sx of [-1, 1]) {
+      g.save(); g.translate(cx + sx * r * .74, cy + r * .2); g.rotate(sx * .45);
+      ellipse(g, 0, 0, r * .16, r * .42); g.fill(); g.restore();
+    }
+    // Körper
+    const gr = g.createRadialGradient(cx - r * .3, cy - r * .3, r * .1, cx, cy, r * 1.05);
+    gr.addColorStop(0, "#3d4b5e"); gr.addColorStop(1, "#1e2836");
+    g.fillStyle = gr; ellipse(g, cx, cy + r * .08, r * .8, r * .92); g.fill();
+    // Bauch und Gesicht
+    g.fillStyle = "#fdfdfb"; ellipse(g, cx + lx * .6, cy + r * .28, r * .56, r * .66); g.fill();
+    g.fillStyle = "#fdfdfb"; ellipse(g, cx + lx, cy - r * .2, r * .58, r * .4); g.fill();
+    // Augen (gross)
+    for (const sx of [-1, 1]) {
+      const ex = cx + sx * r * .27 + lx, ey = cy - r * .24 + d[1] * r * .05;
+      if (blinking) {
+        g.strokeStyle = "#1e2836"; g.lineWidth = r * .07; g.lineCap = "round"; g.beginPath();
+        g.arc(ex, ey, r * .15, Math.PI * .15, Math.PI * .85); g.stroke();
+      } else {
+        g.fillStyle = "#fff"; ellipse(g, ex, ey, r * .24, r * .27); g.fill();
+        g.lineWidth = r * .035; g.strokeStyle = "rgba(30,40,54,.35)"; g.stroke();
+        const px = ex + d[0] * r * .08, py = ey + d[1] * r * .09 + r * .03;
+        g.fillStyle = "#16202c"; g.beginPath(); g.arc(px, py, r * .15, 0, Math.PI * 2); g.fill();
+        g.fillStyle = "#fff"; g.beginPath(); g.arc(px - r * .055, py - r * .065, r * .055, 0, Math.PI * 2); g.fill();
+        g.beginPath(); g.arc(px + r * .05, py + r * .05, r * .025, 0, Math.PI * 2); g.fill();
+      }
+    }
+    // Wangen und Schnabel
+    g.fillStyle = "rgba(255,130,160,.5)";
+    for (const sx of [-1, 1]) { ellipse(g, cx + sx * r * .44 + lx, cy - r * .02, r * .11, r * .07); g.fill(); }
+    g.fillStyle = "#f6a23a"; g.beginPath();
+    g.moveTo(cx + lx - r * .11, cy - r * .06); g.lineTo(cx + lx + r * .11, cy - r * .06); g.lineTo(cx + lx + d[0] * r * .06, cy + r * .08);
+    g.closePath(); g.fill();
+    // Mütze mit Bommel
+    g.fillStyle = C.main; g.beginPath();
+    g.moveTo(cx - r * .66, cy - r * .5);
+    g.bezierCurveTo(cx - r * .64, cy - r * 1.18, cx + r * .64, cy - r * 1.18, cx + r * .66, cy - r * .5);
+    g.closePath(); g.fill();
+    g.strokeStyle = "rgba(255,255,255,.35)"; g.lineWidth = r * .06;
+    for (const k of [-.3, 0, .3]) { g.beginPath(); g.moveTo(cx + k * r, cy - r * .55); g.lineTo(cx + k * r * .8, cy - r * .95); g.stroke(); }
+    g.fillStyle = C.dark; rr(g, cx - r * .72, cy - r * .62, r * 1.44, r * .22, r * .1); g.fill();
+    g.fillStyle = "#fff"; g.beginPath(); g.arc(cx, cy - r * 1.06, r * .17, 0, Math.PI * 2); g.fill();
+    g.fillStyle = C.light; g.beginPath(); g.arc(cx - r * .04, cy - r * 1.09, r * .07, 0, Math.PI * 2); g.fill();
+    g.restore();
+  }
+
+  // Iglu (Fähnchen in der Spielerfarbe)
+  function drawHouse(c, px, py, ts, open, inside, now) {
+    const C = COL[c], cx = px + ts / 2, base = py + ts * .92;
+    if (open && !inside) {
+      const a = .35 + .25 * Math.sin(now / 250);
+      ctx.fillStyle = `rgba(255,230,120,${a})`; ctx.beginPath(); ctx.arc(cx, py + ts * .62, ts * .55, 0, Math.PI * 2); ctx.fill();
+    }
+    // Fähnchen
+    ctx.strokeStyle = "#6b7c8c"; ctx.lineWidth = ts * .03; ctx.beginPath();
+    ctx.moveTo(cx + ts * .12, py + ts * .3); ctx.lineTo(cx + ts * .12, py + ts * .04); ctx.stroke();
+    ctx.fillStyle = C.main; ctx.beginPath();
+    ctx.moveTo(cx + ts * .12, py + ts * .04); ctx.lineTo(cx + ts * .36, py + ts * .1); ctx.lineTo(cx + ts * .12, py + ts * .17); ctx.fill();
+    // Kuppel
+    ctx.fillStyle = "#f7fbff"; ctx.strokeStyle = "#9fb4c6"; ctx.lineWidth = ts * .035;
+    ctx.beginPath(); ctx.ellipse(cx, base, ts * .44, ts * .62, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#c9d8e5"; ctx.lineWidth = ts * .025;
+    for (const k of [.2, .4]) { ctx.beginPath(); ctx.ellipse(cx, base, ts * .44, ts * .62 * (1 - k * 1.1), 0, Math.PI, 0); ctx.stroke(); }
+    ctx.beginPath(); for (const x of [-.22, .22]) { ctx.moveTo(cx + x * ts, base); ctx.lineTo(cx + x * ts * .9, base - ts * .22); } ctx.stroke();
+    // Eingang
+    const dw = ts * .3, dh = ts * .34;
+    ctx.fillStyle = "#f7fbff"; ctx.strokeStyle = C.main; ctx.lineWidth = ts * .05;
+    ctx.beginPath(); ctx.ellipse(cx, base, dw * .72, dh * 1.05, 0, Math.PI, 0); ctx.closePath(); ctx.fill(); ctx.stroke();
+    if (open) {
+      ctx.fillStyle = "#2a3644"; ctx.beginPath(); ctx.ellipse(cx, base, dw * .52, dh * .85, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+      if (inside) {   // Pinguin schaut heraus
+        for (const sx of [-1, 1]) {
+          ctx.fillStyle = "#fff"; ellipse(ctx, cx + sx * dw * .2, base - dh * .45, dw * .14, dw * .16); ctx.fill();
+          ctx.fillStyle = "#16202c"; ctx.beginPath(); ctx.arc(cx + sx * dw * .2, base - dh * .42, dw * .075, 0, Math.PI * 2); ctx.fill();
+        }
+        ctx.fillStyle = C.main; ctx.beginPath(); ctx.ellipse(cx, base - dh * .78, dw * .36, dh * .16, 0, Math.PI, 0); ctx.fill();
+      }
+    } else {
+      ctx.fillStyle = "#a8743f"; ctx.beginPath(); ctx.ellipse(cx, base, dw * .52, dh * .85, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+      const lx = cx, ly = base - dh * .38;
+      ctx.strokeStyle = C.dark; ctx.lineWidth = ts * .035; ctx.beginPath(); ctx.arc(lx, ly - ts * .03, ts * .05, Math.PI, 0); ctx.stroke();
+      ctx.fillStyle = C.main; rr(ctx, lx - ts * .075, ly - ts * .03, ts * .15, ts * .11, ts * .02); ctx.fill(); ctx.stroke();
+    }
+  }
+
+  function drawKey(cx, cy, ts, color, a) {
+    const C = COL[color];
+    ctx.save(); ctx.globalAlpha = a; ctx.translate(cx, cy); ctx.scale(.6 + .4 * a, .6 + .4 * a);
+    ctx.fillStyle = C.main; ctx.strokeStyle = C.dark; ctx.lineWidth = ts * .05;
+    ctx.beginPath(); ctx.rect(-ts * .05, -ts * .05, ts * .38, ts * .1);
+    ctx.rect(ts * .18, ts * .03, ts * .06, ts * .1); ctx.rect(ts * .27, ts * .03, ts * .06, ts * .13);
+    ctx.fill(); ctx.stroke();
+    ctx.beginPath(); ctx.arc(-ts * .15, 0, ts * .16, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+    ctx.fillStyle = "#fbfdff"; ctx.beginPath(); ctx.arc(-ts * .15, 0, ts * .06, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  function drawBox(cx, cy, ts) {
+    const s = ts * .8, x = cx - s / 2, y = cy - s / 2;
+    ctx.fillStyle = "rgba(0,0,0,.12)"; rr(ctx, x + ts * .03, y + ts * .06, s, s, ts * .1); ctx.fill();
+    ctx.fillStyle = "#d99c5e"; ctx.strokeStyle = "#8f5d2c"; ctx.lineWidth = ts * .05;
+    rr(ctx, x, y, s, s, ts * .1); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#ad7440"; ctx.lineWidth = ts * .06; ctx.beginPath();
+    ctx.moveTo(x + s * .2, y + s * .2); ctx.lineTo(x + s * .8, y + s * .8);
+    ctx.moveTo(x + s * .8, y + s * .2); ctx.lineTo(x + s * .2, y + s * .8); ctx.stroke();
+  }
+
+  function drawTile(x, y, now) {
+    const { ts, ox, oy } = L, px = ox + x * ts, py = oy + y * ts;
+    const t = Engine.tileAt(state, x, y);
+    ctx.fillStyle = (x + y) % 2 ? "#fbfdff" : "#eef4f9"; ctx.fillRect(px, py, ts, ts);
+    if (t === "#") {
+      ctx.fillStyle = "#7f93a6"; rr(ctx, px + 1, py + 1, ts - 2, ts - 2, ts * .16); ctx.fill();
+      ctx.fillStyle = "#9fb1c2"; rr(ctx, px + ts * .08, py + ts * .06, ts * .84, ts * .66, ts * .12); ctx.fill();
+    } else if (t === "|") {
+      ctx.fillStyle = "#566a7d"; ctx.fillRect(px + ts * .12, py, ts * .76, ts);
+      ctx.fillStyle = "#677c90"; ctx.fillRect(px + ts * .2, py, ts * .25, ts);
+    } else if (t === "=") {
+      ctx.fillStyle = "#dde7ef"; ctx.fillRect(px + ts * .12, py, ts * .76, ts);
+      ctx.fillStyle = "#566a7d"; ctx.fillRect(px + ts * .12, py, ts * .76, ts * .1); ctx.fillRect(px + ts * .12, py + ts * .9, ts * .76, ts * .1);
+      ctx.fillStyle = "rgba(86,106,125,.55)"; ctx.font = `bold ${ts * .42}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("⇆", px + ts / 2, py + ts / 2);
+    } else if ("pqr".includes(t)) {
+      const on = Engine.plateOccupied(state, t);
+      ctx.fillStyle = PAIR[t]; ctx.globalAlpha = on ? 1 : .55;
+      rr(ctx, px + ts * .12, py + ts * .12, ts * .76, ts * .76, ts * .14); ctx.fill();
+      ctx.globalAlpha = 1; ctx.fillStyle = on ? "rgba(0,0,0,.15)" : "rgba(255,255,255,.45)";
+      rr(ctx, px + ts * .24, py + ts * .24, ts * .52, ts * .52, ts * .1); ctx.fill();
+    } else if ("PQR".includes(t)) {
+      const col = PAIR[t.toLowerCase()];
+      if (Engine.doorOpen(state, x, y)) {
+        ctx.strokeStyle = col; ctx.lineWidth = ts * .05; ctx.setLineDash([ts * .1, ts * .08]);
+        rr(ctx, px + ts * .08, py + ts * .08, ts * .84, ts * .84, ts * .08); ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = col; ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = ts * .04;
+        rr(ctx, px + ts * .05, py + ts * .05, ts * .9, ts * .9, ts * .08); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.4)";
+        for (let i = 0; i < 3; i++) ctx.fillRect(px + ts * (.22 + i * .22), py + ts * .14, ts * .08, ts * .72);
+      }
+    } else if (t === "x" || t === "y") {
+      const c = t === "x" ? "g" : "b", done = state.solved[c];
+      ctx.globalAlpha = done ? .25 : 1;
+      ctx.strokeStyle = COL[c].main; ctx.lineWidth = ts * .08; ctx.setLineDash([ts * .09, ts * .06]);
+      ctx.beginPath(); ctx.arc(px + ts / 2, py + ts / 2, ts * .32, 0, Math.PI * 2); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = COL[c].dark; ctx.beginPath(); ctx.arc(px + ts / 2, py + ts * .44, ts * .08, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(px + ts * .46, py + ts * .46); ctx.lineTo(px + ts * .54, py + ts * .46);
+      ctx.lineTo(px + ts * .57, py + ts * .64); ctx.lineTo(px + ts * .43, py + ts * .64); ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (t === "H") {
+      const c = Engine.houseColorAt(state, x, y);
+      drawHouse(c, px, py, ts, state.solved[c], state.players[c].inside, now);
+    } else if (t === "o") {                       // Loch
+      ctx.fillStyle = "#4a3b2c"; ellipse(ctx, px + ts / 2, py + ts / 2, ts * .42, ts * .38); ctx.fill();
+      ctx.fillStyle = "#1f1712"; ellipse(ctx, px + ts / 2, py + ts * .55, ts * .34, ts * .28); ctx.fill();
+    } else if (t === "i") {                       // Eis
+      ctx.fillStyle = "#9fd3f0"; ctx.fillRect(px, py, ts, ts);
+      ctx.strokeStyle = "rgba(255,255,255,.9)"; ctx.lineWidth = ts * .05; ctx.lineCap = "round"; ctx.beginPath();
+      ctx.moveTo(px + ts * .2, py + ts * .35); ctx.lineTo(px + ts * .4, py + ts * .15);
+      ctx.moveTo(px + ts * .55, py + ts * .8); ctx.lineTo(px + ts * .8, py + ts * .55); ctx.stroke();
+      ctx.strokeStyle = "rgba(60,140,190,.45)"; ctx.lineWidth = 1; ctx.strokeRect(px + .5, py + .5, ts - 1, ts - 1);
+    } else if (t === "l") {                       // Hebel
+      ctx.fillStyle = "#7a6a58"; rr(ctx, px + ts * .2, py + ts * .62, ts * .6, ts * .22, ts * .06); ctx.fill();
+      const ang = state.lever ? .55 : -.55;
+      ctx.save(); ctx.translate(px + ts / 2, py + ts * .66); ctx.rotate(ang);
+      ctx.strokeStyle = "#555"; ctx.lineWidth = ts * .08; ctx.beginPath(); ctx.moveTo(0, 0); ctx.lineTo(0, -ts * .42); ctx.stroke();
+      ctx.fillStyle = LEVER; ctx.beginPath(); ctx.arc(0, -ts * .44, ts * .12, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    } else if (t === "A" || t === "Z") {          // Hebeltüren
+      if (Engine.doorOpen(state, x, y)) {
+        ctx.strokeStyle = LEVER; ctx.lineWidth = ts * .05; ctx.setLineDash([ts * .1, ts * .08]);
+        rr(ctx, px + ts * .08, py + ts * .08, ts * .84, ts * .84, ts * .08); ctx.stroke(); ctx.setLineDash([]);
+      } else {
+        ctx.fillStyle = LEVER; ctx.strokeStyle = "rgba(0,0,0,.35)"; ctx.lineWidth = ts * .04;
+        rr(ctx, px + ts * .05, py + ts * .05, ts * .9, ts * .9, ts * .08); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = "rgba(255,255,255,.4)";
+        for (let i = 0; i < 3; i++) ctx.fillRect(px + ts * .14, py + ts * (.22 + i * .22), ts * .72, ts * .08);
+      }
+    } else if (Engine.ARROW[t]) {                 // Einbahn
+      const d = Engine.DIRS[Engine.ARROW[t]];
+      ctx.save(); ctx.translate(px + ts / 2, py + ts / 2); ctx.rotate(Math.atan2(d[1], d[0]));
+      ctx.fillStyle = "rgba(230,120,40,.85)"; ctx.beginPath();
+      ctx.moveTo(ts * .32, 0); ctx.lineTo(-ts * .05, -ts * .3); ctx.lineTo(-ts * .05, -ts * .12);
+      ctx.lineTo(-ts * .32, -ts * .12); ctx.lineTo(-ts * .32, ts * .12); ctx.lineTo(-ts * .05, ts * .12);
+      ctx.lineTo(-ts * .05, ts * .3); ctx.closePath(); ctx.fill(); ctx.restore();
+    }
+    if (state.tiles[y * state.w + x] === "o" && state.filled[y * state.w + x]) {   // gefülltes Loch
+      ctx.fillStyle = "#c79a68"; rr(ctx, px + ts * .1, py + ts * .1, ts * .8, ts * .8, ts * .1); ctx.fill();
+      ctx.strokeStyle = "#a7774a"; ctx.lineWidth = ts * .04;
+      for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(px + ts * .1, py + ts * (.1 + i * .27)); ctx.lineTo(px + ts * .9, py + ts * (.1 + i * .27)); ctx.stroke(); }
+    }
+  }
+
+  function confetti() {
+    const cols = ["#36b864", "#3a8ee0", "#f39a1e", "#e8508f", "#ffd56b", "#9b5bd6"];
+    for (let i = 0; i < 120; i++) particles.push({
+      x: Math.random() * L.W, y: -20 - Math.random() * L.H * .5, vx: (Math.random() - .5) * 2, vy: 2 + Math.random() * 3,
+      r: Math.random() * Math.PI, vr: (Math.random() - .5) * .3, c: cols[i % cols.length], s: 6 + Math.random() * 6 });
+  }
+
+  function frame(now) {
+    requestAnimationFrame(frame);
+    if (!state) return;
+    const k = .35;
+    for (const c of ["g","b"]) {
+      const p = state.players[c], v = vis[c];
+      v.x += (p.x - v.x) * k; v.y += (p.y - v.y) * k;
+      v.s += ((p.inside ? 0 : 1) - v.s) * .2;
+      if (now > nextBlink[c]) { blink[c] = now + 140; nextBlink[c] = now + 2200 + Math.random() * 3500; }
+    }
+    state.objects.forEach(o => {
+      const v = vis["o" + o.id];
+      v.x += (o.x - v.x) * k; v.y += (o.y - v.y) * k; v.a += ((o.gone ? 0 : 1) - v.a) * .12;
+    });
+
+    const { ts, ox, oy } = L;
+    ctx.clearRect(0, 0, L.W, L.H);
+    ctx.fillStyle = "#c3d4e2"; rr(ctx, ox - 8, oy - 8, ts * state.w + 16, ts * state.h + 16, 16); ctx.fill();
+    for (let y = 0; y < state.h; y++) for (let x = 0; x < state.w; x++) drawTile(x, y, now);
+
+    state.objects.forEach(o => {
+      const v = vis["o" + o.id]; if (v.a < .02) return;
+      const cx = ox + (v.x + .5) * ts, cy = oy + (v.y + .5) * ts;
+      if (o.kind === "box") drawBox(cx, cy, ts); else drawKey(cx, cy, ts, o.color, v.a);
+    });
+    for (const c of ["g","b"]) {
+      const v = vis[c]; if (v.s < .03) continue;
+      const bounce = Math.abs(Math.sin(now / 300 + (c === "g" ? 0 : 1.5))) * ts * .025;
+      const p = state.players[c], moving = Math.abs(p.x - v.x) + Math.abs(p.y - v.y) > .03;
+      const tilt = moving ? Math.sin(now / 55) * .16 : Math.sin(now / 900 + (c === "g" ? 0 : 2)) * .03;
+      drawSchubsi(ctx, ox + (v.x + .5) * ts, oy + (v.y + .5) * ts - bounce, ts * .44 * v.s, c, p.dir, now < blink[c], tilt);
+    }
+    if (hintShow) {                                   // Tipp-Pfeil neben dem Schubsi
+      const v = vis[hintShow.c], d = Engine.DIRS[hintShow.dir], pulse = .5 + .5 * Math.sin(now / 150);
+      const cx = ox + (v.x + .5 + d[0] * (.75 + .1 * pulse)) * ts, cy = oy + (v.y + .5 + d[1] * (.75 + .1 * pulse)) * ts;
+      ctx.save(); ctx.translate(cx, cy); ctx.rotate(Math.atan2(d[1], d[0]));
+      ctx.fillStyle = "#ffcf3f"; ctx.strokeStyle = COL[hintShow.c].dark; ctx.lineWidth = ts * .06; ctx.beginPath();
+      ctx.moveTo(ts * .38, 0); ctx.lineTo(-ts * .05, -ts * .34); ctx.lineTo(-ts * .05, -ts * .14);
+      ctx.lineTo(-ts * .36, -ts * .14); ctx.lineTo(-ts * .36, ts * .14); ctx.lineTo(-ts * .05, ts * .14);
+      ctx.lineTo(-ts * .05, ts * .34); ctx.closePath(); ctx.fill(); ctx.stroke(); ctx.restore();
+    }
+    particles.forEach(p => {
+      p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      ctx.save(); ctx.translate(p.x, p.y); ctx.rotate(p.r); ctx.fillStyle = p.c; ctx.fillRect(-p.s / 2, -p.s / 4, p.s, p.s / 2); ctx.restore();
+    });
+    particles = particles.filter(p => p.y < L.H + 20);
+  }
+
+  function drawPair(canvas) {
+    const g = canvas.getContext("2d"); g.setTransform(1, 0, 0, 1, 0, 0); g.clearRect(0, 0, canvas.width, canvas.height); g.setTransform(2, 0, 0, 2, 0, 0);
+    drawSchubsi(g, 60, 55, 38, "g", "right", false);
+    drawSchubsi(g, 160, 55, 38, "b", "left", false);
+  }
+  const drawLogo = drawPair, drawWinPic = () => drawPair($("winPic"));
+
+  buildGrid(); drawLogo($("logo"));
+  if ("speechSynthesis" in window) speechSynthesis.getVoices();
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

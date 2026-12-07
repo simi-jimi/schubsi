@@ -20,10 +20,14 @@
   .title-row { display:flex; align-items:center; gap:18px; }
   h1 { font-size:clamp(40px, 9vh, 76px); margin:0; letter-spacing:2px; }
   .sub { font-size:clamp(16px, 3.2vh, 26px); margin:0 0 14px; text-align:center; }
-  #levelGrid { display:grid; grid-template-columns:repeat(10, minmax(0, 78px)); gap:clamp(6px, 1.4vw, 14px); width:min(100%, 920px); justify-content:center; }
-  .lvl { width:100%; aspect-ratio:1; max-height:13vh; border-radius:22%; border:none; font-size:clamp(18px, 4.2vh, 34px); font-weight:bold;
+  #levelGrid { display:grid; grid-template-columns:repeat(10, minmax(0, 78px)); gap:clamp(5px, 1.3vh, 12px) clamp(6px, 1.4vw, 14px); width:min(100%, 920px); justify-content:center; }
+  .lvl { width:100%; aspect-ratio:1; max-height:10.5vh; border-radius:22%; border:none; font-size:clamp(18px, 4.2vh, 34px); font-weight:bold;
     font-family:inherit; background:#fff; color:var(--ink); box-shadow:0 6px 0 var(--edge); cursor:pointer; }
   .lvl:active:not(.soon) { transform:translateY(4px); box-shadow:0 2px 0 var(--edge); }
+  .lvl.locked { background:#dfe8f0; color:#8a9bab; box-shadow:0 4px 0 #c7d5e2; font-size:clamp(14px, 3vh, 24px); }
+  .lvl.entry { background:#fff3c4; box-shadow:0 6px 0 #d8c27a; }
+  .seltoast { position:fixed; bottom:18px; left:50%; transform:translateX(-50%); background:#fffaf0; border-radius:16px;
+    padding:10px 20px; font-size:20px; font-weight:bold; box-shadow:0 4px 0 var(--edge); white-space:nowrap; z-index:5; }
   .lvl.soon { opacity:.35; background:#d6e2ec; box-shadow:none; cursor:default; }
 
   /* Spiel */
@@ -96,6 +100,7 @@
   <div class="title-row"><canvas id="logo" width="440" height="220" style="width:220px;height:110px"></canvas><h1>Schubsi</h1></div>
   <p class="sub">Zu zweit: Bringt beide Pinguine in ihr Iglu!</p>
   <div id="levelGrid"></div>
+  <div id="selToast" class="seltoast hidden"></div>
 </div>
 
 <div id="game" class="screen hidden">
@@ -147,6 +152,9 @@
        l  Hebel (umlegen durch Drauflaufen)
        A  Hebeltür, anfangs zu         Z  Hebeltür, anfangs offen
        ^ v < >  Einbahn-Pfeile (nur in Pfeilrichtung)
+       d  dünnes Eis (bricht ein, wenn ein Pinguin es verlässt)
+       s  Schneeball (rollt, bis er anstösst)
+       t  Tunnel-Eingang (genau 2 pro Level, verbindet die beiden Eingänge)
      ============================================================ -->
 <script id="levels">
 const LEVELS = [
@@ -385,6 +393,175 @@ const LEVELS = [
     "..i.i.l|#.#.#..",
     "G#...#.|.i.B<.i",
   ]},
+  { nr: 31, name: "Knackeis", map: [
+    "gd#..d.|#d##.db",
+    "..#d.dd|.#.d...",
+    "...dd..|..dp..d",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 32, name: "Nur einmal!", map: [
+    "g#...#.|ddd.#.b",
+    "..dd.dd|.d..#.#",
+    "....#.#|d..dd..",
+    "dd..d..|..#p.#.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 33, name: "Eisbrecher", map: [
+    "g.#..#d|....##b",
+    ".kdd...|....#k.",
+    "....#d.|dd#....",
+    "#.....q|p.#....",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 34, name: "Brüchige Brücke", map: [
+    "g#..d.d|d.....b",
+    "...dp..|ddd.d..",
+    "#R#####|#####P#",
+    "#.##dd#|#r.....",
+    "#..q.#.|#####Q#",
+    ".##..##|..#..d#",
+    "Gddddd.|......B",
+  ]},
+  { nr: 35, name: "Knack und Rutsch", map: [
+    "gd#iidi|#i.i##b",
+    "..di.#i|.id.ii.",
+    ".i#didi|i..#idi",
+    ".i.ii.i|.ddpiii",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 36, name: "Schneeball", map: [
+    "g#.....|..##..b",
+    "..s.#..|....s.#",
+    ".#...#.|..#...#",
+    "#...#.q|p#.....",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 37, name: "Rollende Post", map: [
+    "g.#..#.|#.....b",
+    ".s.##..=.....s.",
+    "....##.|.....#.",
+    "..#...q|p##.#.#",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 38, name: "Schneeball-Kegeln", map: [
+    "g......|....i.b",
+    "##is..#|i..s.#.",
+    "...#...|..i..#.",
+    ".#.#...|##..##.",
+    "ii.i##q|p.ii..i",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 39, name: "Ball ins Loch", map: [
+    "g.....#|.o....b",
+    ".s.#.so|.s.#.s.",
+    ".#..#..|..o#...",
+    "..#..#q|p#o..o.",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 40, name: "Zwischenprüfung", map: [
+    "g.#..d#|o.do..b",
+    "..so...|o.##s..",
+    "oo#o#dd=d.....o",
+    "...#..#|o...#.d",
+    "......q|p.#.o##",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 41, name: "Der Tunnel", map: [
+    "g.i....|.#....b",
+    "t#..#..|i#...#t",
+    ".###.#.|.i....#",
+    "#...#..|.i...i.",
+    "##B....|.###G..",
+  ]},
+  { nr: 42, name: "Im Weg", map: [
+    "g..#..#|.#.#..b",
+    ".#....#|#.#..#.",
+    "t^...v.|.....#t",
+    "#...#..|.#...#.",
+    ".>B<...|....G.v",
+  ]},
+  { nr: 43, name: "Komm rüber!", map: [
+    "g.....t|t#....b",
+    "...##.#|...###.",
+    "..p...#|..#....",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 44, name: "Halt mich!", map: [
+    "g.#i.it|t.ii##b",
+    "i#iii##|###ii#i",
+    "i#..ii#|i#.iiii",
+    "iii#ii.|.i#.#ii",
+    "i.pi#ii|i#.i.i.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 45, name: "Besuch drüben", map: [
+    "g.##..t|t#.#..b",
+    ".k##..#|..#..k.",
+    "#......|#..#...",
+    ".#p....|....q..",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 46, name: "Alles bricht", map: [
+    "g.d.##t|td...db",
+    "#.#.#..|.dd#...",
+    "..d##..|###d...",
+    ".#p...d|#...#..",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 47, name: "Rollender Tunnel", map: [
+    "g...#.t|t..#..b",
+    "..s#..#|.#..s..",
+    "##.#..#|##..#..",
+    "#.p..##|....q..",
+    "###P###|###Q###",
+    "...G...|...B...",
+  ]},
+  { nr: 48, name: "Hebel-Tunnel", map: [
+    "gl..##t|t#....b",
+    "#.#....|.......",
+    "###Z###|###A###",
+    "###A###|###Z###",
+    "...ii.l|.#.i.#.",
+    "G##ii#.|.#.B...",
+  ]},
+  { nr: 49, name: "Fast am Ziel", map: [
+    "g#d#i#d|..i##db",
+    "t.s##..|..##sdt",
+    ".#.#.i#|.#....#",
+    "..pd.#.|..#...#",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 50, name: "Grosse Schubsi-Meisterprüfung", map: [
+    "g.##iot|toi...b",
+    "#.s.dii|.#i.si.",
+    ".#..i##=id...o#",
+    "#o.o.#.|o.o#i#.",
+    "#ipi..o|..di.d#",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
 ];
 </script>
 
@@ -405,8 +582,9 @@ const Engine = (() => {
       for (let x = 0; x < w; x++) {
         const c = r[x];
         let t = ".";
-        if ("#|=oil^v<>".includes(c)) t = c;
+        if ("#|=oil^v<>dt".includes(c)) t = c;
         else if (c === "g" || c === "b") players[c] = { x, y, inside:false, dir:"down" };
+        else if (c === "s") objects.push({ kind:"ball", x, y });
         else if (c === "G") { houses.g = { x, y }; t = "H"; }
         else if (c === "B") { houses.b = { x, y }; t = "H"; }
         else if (c === "X") objects.push({ kind:"key", color:"g", x, y });
@@ -425,15 +603,19 @@ const Engine = (() => {
       if (!houses[c]) throw new Error(`Level "${def.name}": Häuschen ${c.toUpperCase()} fehlt`);
     }
     objects.forEach((o, i) => { o.id = i; o.gone = false; });
-    return { w, h, tiles, players, objects, houses, locks, plates,
-             solved: { g: !locks.g, b: !locks.b }, filled: {}, lever: false };
+    const tunnels = [];
+    tiles.forEach((t, i) => { if (t === "t") tunnels.push(i); });
+    if (tunnels.length !== 0 && tunnels.length !== 2) throw new Error(`Level "${def.name}": Tunnel braucht genau 2 Eingänge`);
+    return { w, h, tiles, players, objects, houses, locks, plates, tunnels,
+             solved: { g: !locks.g, b: !locks.b }, filled: {}, broken: {}, lever: false };
   }
 
   // Feld, wie es jetzt ist (ein gefülltes Loch ist Boden)
   function tileAt(s, x, y) {
     if (x < 0 || y < 0 || x >= s.w || y >= s.h) return "#";
     const i = y * s.w + x, t = s.tiles[i];
-    return (t === "o" && s.filled[i]) ? "." : t;
+    if (t === "o" || (t === "d" && s.broken[i])) return s.filled[i] ? "." : "o";   // Loch / eingebrochenes Eis
+    return t;
   }
   const objAt = (s, x, y) => s.objects.find(o => !o.gone && o.x === x && o.y === y);
   const playerAt = (s, x, y) => ["g","b"].find(c => { const p = s.players[c]; return !p.inside && p.x === x && p.y === y; });
@@ -451,8 +633,8 @@ const Engine = (() => {
 
   function canObjectEnter(s, o, x, y, dir) {
     const t = tileAt(s, x, y);
-    if (t === "#" || t === "|" || t === "H") return false;
-    if (t === "o" && o.kind !== "box") return false;            // Schlüssel fallen nicht ins Loch
+    if (t === "#" || t === "|" || t === "H" || t === "t") return false;   // Dinge passen nicht in den Tunnel
+    if (t === "o" && o.kind === "key") return false;            // Schlüssel fallen nicht ins Loch
     if (DOORS.includes(t) && !doorOpen(s, x, y)) return false;
     if (!arrowOk(t, dir)) return false;
     return !occupied(s, x, y);
@@ -463,8 +645,13 @@ const Engine = (() => {
     if (t === "H") return houseColorAt(s, x, y) === c && s.solved[c];
     if (DOORS.includes(t) && !doorOpen(s, x, y)) return false;
     if (!arrowOk(t, dir)) return false;
+    if (t === "t") {                                            // Tunnel: der andere Ausgang muss frei sein
+      const j = otherTunnel(s, y * s.w + x);
+      if (occupied(s, j % s.w, Math.floor(j / s.w))) return false;
+    }
     return !playerAt(s, x, y);
   }
+  const otherTunnel = (s, i) => s.tunnels[0] === i ? s.tunnels[1] : s.tunnels[0];
   function doorSnapshot(s) {
     const out = [];
     s.tiles.forEach((t, i) => { if (DOORS.includes(t)) out.push(doorOpen(s, i % s.w, Math.floor(i / s.w))); });
@@ -476,14 +663,15 @@ const Engine = (() => {
     const [dx, dy] = DIRS[dir];
     for (;;) {
       const i = o.y * s.w + o.x, t = tileAt(s, o.x, o.y);
-      if (t === "o" && o.kind === "box") { s.filled[i] = true; o.gone = true; events.push("fill"); return; }
+      if (t === "o" && o.kind !== "key") { s.filled[i] = true; o.gone = true; events.push("fill"); return; }
       if (o.kind === "key" && s.locks[o.color] && s.locks[o.color].x === o.x && s.locks[o.color].y === o.y) {
         o.gone = true; s.solved[o.color] = true; events.push("unlock:" + o.color); return;
       }
-      if (t !== "i" || !arrowOk(t, dir)) return;
+      if ((t !== "i" && o.kind !== "ball") || !arrowOk(t, dir)) return;   // Schneebälle rollen überall
       const nx = o.x + dx, ny = o.y + dy;
       if (!canObjectEnter(s, o, nx, ny, dir)) return;
-      o.x = nx; o.y = ny; if (!events.includes("slide")) events.push("slide");
+      o.x = nx; o.y = ny;
+      const ev = o.kind === "ball" ? "roll" : "slide"; if (!events.includes(ev)) events.push(ev);
     }
   }
   // Schubsi ist auf ein Feld gekommen: Häuschen, Hebel, Eis
@@ -493,6 +681,10 @@ const Engine = (() => {
       const t = tileAt(s, p.x, p.y);
       if (t === "H") { p.inside = true; events.push("home:" + c); return; }
       if (t === "l") { s.lever = !s.lever; events.push("lever"); return; }
+      if (t === "t") {                                          // durch den Tunnel
+        const j = otherTunnel(s, p.y * s.w + p.x); p.x = j % s.w; p.y = Math.floor(j / s.w);
+        events.push("tunnel"); return;
+      }
       if (t !== "i") return;
       const nx = p.x + dx, ny = p.y + dy;
       if (objAt(s, nx, ny) || !canPlayerEnter(s, c, nx, ny, dir)) return;
@@ -509,7 +701,7 @@ const Engine = (() => {
     if (!arrowOk(tileAt(s, p.x, p.y), dirName)) return { moved:false, events:["bump"] };
     const nx = p.x + dx, ny = p.y + dy;
     const before = doorSnapshot(s);
-    const events = [];
+    const events = [], from = p.y * s.w + p.x;
     const o = objAt(s, nx, ny);
     if (o) {
       const tx = nx + dx, ty = ny + dy;
@@ -525,6 +717,8 @@ const Engine = (() => {
       p.x = nx; p.y = ny; events.push("step");
       settlePlayer(s, c, dirName, events);
     }
+    // Dünnes Eis bricht ein, sobald der Pinguin es verlassen hat
+    if (s.tiles[from] === "d" && !s.broken[from] && (p.inside || p.y * s.w + p.x !== from)) { s.broken[from] = true; events.push("crack"); }
     const after = doorSnapshot(s);
     if (after.some((v, i) => v && !before[i])) events.push("door_open");
     if (after.some((v, i) => !v && before[i])) events.push("door_close");
@@ -534,12 +728,12 @@ const Engine = (() => {
 
   function clone(s) {
     return { ...s, players:{ g:{ ...s.players.g }, b:{ ...s.players.b } },
-             objects: s.objects.map(o => ({ ...o })), solved:{ ...s.solved }, filled:{ ...s.filled } };
+             objects: s.objects.map(o => ({ ...o })), solved:{ ...s.solved }, filled:{ ...s.filled }, broken:{ ...s.broken } };
   }
   function key(s) {
     const pk = c => { const p = s.players[c]; return p.inside ? "in" : p.x + "," + p.y; };
     return pk("g") + ";" + pk("b") + ";" + s.objects.map(o => o.gone ? "-" : o.x + "," + o.y).join(";") +
-      ";" + Object.keys(s.filled).sort().join(",") + ";" + (s.lever ? 1 : 0);
+      ";" + Object.keys(s.filled).sort().join(",") + ";" + Object.keys(s.broken).sort().join(",") + ";" + (s.lever ? 1 : 0);
   }
   // Breitensuche: kürzeste Lösung (für Tests und später für Tipps)
   function solve(def, limit = 400000) {
@@ -584,10 +778,11 @@ const ARROWD = { "^": 0, "v": 1, "<": 2, ">": 3 };
 function compile(def) {
   const rows = def.map, h = rows.length, w = rows[0].length, n = w * h;
   const tile = [], players = [-1, -1], objs = [], kind = [], color = [], houseOf = new Array(n).fill(-1);
-  const plates = { p: [], q: [], r: [] }, lock = [-1, -1], holes = [];
+  const plates = { p: [], q: [], r: [] }, lock = [-1, -1], holes = [], thin = [], tun = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x], i = y * w + x; let t = ".";
-    if ("#|=oil^v<>".includes(c)) { t = c; if (c === "o") holes.push(i); }
+    if ("#|=oil^v<>dt".includes(c)) { t = c; if (c === "o" || c === "d") holes.push(i); if (c === "d") thin.push(i); if (c === "t") tun.push(i); }
+    else if (c === "s") { objs.push(i); kind.push("ball"); color.push(-1); }
     else if (c === "g") players[0] = i; else if (c === "b") players[1] = i;
     else if (c === "G") { t = "H"; houseOf[i] = 0; } else if (c === "B") { t = "H"; houseOf[i] = 1; }
     else if (c === "X" || c === "Y") { objs.push(i); kind.push("key"); color.push(c === "X" ? 0 : 1); }
@@ -597,23 +792,34 @@ function compile(def) {
     else if ("PQRAZ".includes(c)) t = c;
     tile.push(t);
   }
-  if (holes.length > 6) throw new Error("höchstens 6 Löcher pro Level");
   if (n > 125) throw new Error("Level zu gross für den Löser (höchstens 125 Felder, z. B. 15 × 8)");
-  const holeBit = new Array(n).fill(0); holes.forEach((i, k) => holeBit[i] = 1 << k);
+  // Zusatz-Bits: Bit 0 Hebel, dann je Loch/dünnes Eis «gefüllt», dann je dünnes Eis «eingebrochen»
+  const flagBits = 1 + holes.length + thin.length;
+  if (7 * (2 + objs.length) + flagBits > 53) throw new Error("zu viele Dinge, Löcher oder dünnes Eis für den Löser");
+  const holeBit = new Array(n).fill(0); holes.forEach((i, k) => holeBit[i] = 2 ** (1 + k));
+  const thinBit = new Array(n).fill(0); thin.forEach((i, k) => thinBit[i] = 2 ** (1 + holes.length + k));
   const nb = [];
   for (let i = 0; i < n; i++) { const x = i % w, y = (i / w) | 0;
     nb.push([y > 0 ? i - w : -1, y < h - 1 ? i + w : -1, x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1]); }
   const keyIdx = [-1, -1]; kind.forEach((k, j) => { if (k === "key") keyIdx[color[j]] = j; });
-  return { w, h, n, tile, players, objs, kind, color, houseOf, plates, lock, nb, keyIdx, holeBit };
+  if (tun.length !== 0 && tun.length !== 2) throw new Error("Tunnel braucht genau 2 Eingänge");
+  return { w, h, n, tile, players, objs, kind, color, houseOf, plates, lock, nb, keyIdx, holeBit, thinBit, tun, flagBits };
 }
 
 const IN = 126, GONE = 127;
 function makeSolver(L) {
-  const NO = L.objs.length, S = 2 + NO + 1, EX = S - 1;    // letzter Platz: Löcher (Bits) * 2 + Hebel
+  const NO = L.objs.length, S = 2 + NO + 1, EX = S - 1;    // letzter Platz: Zusatz-Bits (Hebel, Löcher, Eis)
+  const has = (st, bit) => Math.floor(st[EX] / bit) % 2 === 1;
+  const setBit = (st, bit) => { if (!has(st, bit)) st[EX] += bit; };
   const occ = (st, c) => { for (let i = 0; i < EX; i++) if (st[i] === c) return true; return false; };
   const plateOcc = (st, l) => L.plates[l].some(c => occ(st, c));
-  const lever = st => st[EX] & 1;
-  const tileOf = (st, c) => { const t = L.tile[c]; return (t === "o" && (st[EX] >> 1) & L.holeBit[c]) ? "." : t; };
+  const lever = st => st[EX] % 2;
+  const tileOf = (st, c) => {
+    const t = L.tile[c];
+    if (t === "o" || (t === "d" && has(st, L.thinBit[c]))) return has(st, L.holeBit[c]) ? "." : "o";
+    return t;
+  };
+  const otherTun = c => L.tun[0] === c ? L.tun[1] : L.tun[0];
   const isDoor = t => t === "P" || t === "Q" || t === "R" || t === "A" || t === "Z";
   function doorOpen(st, c) {
     if (occ(st, c)) return true; const t = L.tile[c];
@@ -625,8 +831,8 @@ function makeSolver(L) {
   const objAt = (st, c) => { for (let i = 2; i < EX; i++) if (st[i] === c) return i; return -1; };
   function canObj(st, j, c, d) {
     if (c < 0) return false; const t = tileOf(st, c);
-    if (t === "#" || t === "|" || t === "H") return false;
-    if (t === "o" && L.kind[j] !== "box") return false;
+    if (t === "#" || t === "|" || t === "H" || t === "t") return false;
+    if (t === "o" && L.kind[j] === "key") return false;
     if (isDoor(t) && !doorOpen(st, c)) return false;
     if (!arrowOk(t, d)) return false;
     return !occ(st, c);
@@ -637,15 +843,16 @@ function makeSolver(L) {
     if (t === "H") return L.houseOf[c] === who && solved(st, who);
     if (isDoor(t) && !doorOpen(st, c)) return false;
     if (!arrowOk(t, d)) return false;
+    if (t === "t" && occ(st, otherTun(c))) return false;
     return st[1 - who] !== c;
   }
   function settleObj(st, oi, d) {
     const j = oi - 2;
     for (;;) {
       const c = st[oi], t = tileOf(st, c);
-      if (t === "o" && L.kind[j] === "box") { st[EX] |= L.holeBit[c] << 1; st[oi] = GONE; return; }
+      if (t === "o" && L.kind[j] !== "key") { setBit(st, L.holeBit[c]); st[oi] = GONE; return; }
       if (L.kind[j] === "key" && L.lock[L.color[j]] === c) { st[oi] = GONE; return; }
-      if (t !== "i") return;
+      if ((t !== "i" && L.kind[j] !== "ball") || !arrowOk(t, d)) return;
       const nc = L.nb[c][d]; if (!canObj(st, j, nc, d)) return;
       st[oi] = nc;
     }
@@ -654,7 +861,8 @@ function makeSolver(L) {
     for (;;) {
       const c = st[who], t = tileOf(st, c);
       if (t === "H") { st[who] = IN; return; }
-      if (t === "l") { st[EX] ^= 1; return; }
+      if (t === "l") { st[EX] += lever(st) ? -1 : 1; return; }
+      if (t === "t") { st[who] = otherTun(c); return; }
       if (t !== "i") return;
       const nc = L.nb[c][d]; if (nc < 0 || objAt(st, nc) >= 0 || !canPlayer(st, who, nc, d)) return;
       st[who] = nc;
@@ -674,11 +882,12 @@ function makeSolver(L) {
       if (!canPlayer(st, who, nc, d)) return null;
       ns[who] = nc; settlePlayer(ns, who, d);
     }
+    if (L.tile[p] === "d" && ns[who] !== p) setBit(ns, L.thinBit[p]);   // dünnes Eis bricht
     return ns;
   }
-  const enc = st => { let k = 0; for (let i = S - 1; i >= 0; i--) k = k * 128 + st[i]; return k; };
-  const dec = k => { const st = new Array(S); for (let i = 0; i < S; i++) { st[i] = k % 128; k = Math.floor(k / 128); } return st; };
-  if (S > 7) throw new Error("zu viele Dinge im Level für den Prüfer (höchstens 4 Kisten/Schlüssel)");
+  // Spielstand als eine Zahl: Positionen je 7 Bit, zuletzt die Zusatz-Bits
+  const enc = st => { let k = st[EX]; for (let i = EX - 1; i >= 0; i--) k = k * 128 + st[i]; return k; };
+  const dec = k => { const st = new Array(S); for (let i = 0; i < EX; i++) { st[i] = k % 128; k = Math.floor(k / 128); } st[EX] = k; return st; };
   function bfs(movers, goal, limit) {
     const start = [...L.players, ...L.objs, 0];
     const seen = new Set([enc(start)]); let fr = [enc(start)], depth = 0;
@@ -748,8 +957,10 @@ function makeSolver(L) {
   // Spielstand der Engine in die Zahlenform des Lösers umwandeln
   function fromEngine(s, L) {
     const pos = p => p.inside ? IN : p.y * s.w + p.x;
-    let holes = 0; for (const i in s.filled) holes |= L.holeBit[+i];
-    return [pos(s.players.g), pos(s.players.b), ...s.objects.map(o => o.gone ? GONE : o.y * s.w + o.x), (holes << 1) | (s.lever ? 1 : 0)];
+    let flags = s.lever ? 1 : 0;
+    for (const i in s.filled) flags += L.holeBit[+i];
+    for (const i in s.broken) flags += L.thinBit[+i];
+    return [pos(s.players.g), pos(s.players.b), ...s.objects.map(o => o.gone ? GONE : o.y * s.w + o.x), flags];
   }
   return { compile, makeSolver, fromEngine, IN, GONE, DIRN };
 })();
@@ -828,6 +1039,9 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     slide: () => tone(900, 0.25, "sine", 0.05, 500),
     fill: () => { tone(300, 0.12, "sine", 0.12, 90); tone(500, 0.08, "triangle", 0.06, null, 0.12); },
     lever: () => { tone(1400, 0.03, "square", 0.06); tone(900, 0.05, "square", 0.06, null, 0.04); },
+    crack: () => { tone(2200, 0.03, "square", 0.05, 900); tone(1600, 0.05, "square", 0.04, 500, 0.04); tone(180, 0.25, "sine", 0.08, 60, 0.08); },
+    roll: () => tone(260, 0.35, "triangle", 0.06, 140),
+    tunnel: () => { tone(400, 0.12, "sine", 0.08, 900); tone(900, 0.12, "sine", 0.08, 400, 0.12); },
     win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.18, "square", 0.05, null, 0.9 + i * 0.12)),
   };
   function cheer() {
@@ -850,14 +1064,27 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     $("game").classList.add("hidden"); $("select").classList.remove("hidden");
     state = null; drawLogo($("logo"));
   }
+  // Ab Level 30 nur die Zehner als Einstieg (30, 40, 50). Dazwischen geht es nur mit «Weiter».
+  const LEVEL_COUNT = 50;
+  const canPick = n => n <= 30 || n % 10 === 0;
+  let selTimer = null;
+  function selToast(text) {
+    const t = $("selToast"); t.textContent = text; t.classList.remove("hidden");
+    clearTimeout(selTimer); selTimer = setTimeout(() => t.classList.add("hidden"), 2600);
+  }
   function buildGrid() {
     const grid = $("levelGrid");
-    for (let n = 1; n <= 30; n++) {
+    for (let n = 1; n <= LEVEL_COUNT; n++) {
       const idx = LEVELS.findIndex(l => l.nr === n);
       const b = document.createElement("button");
-      b.className = "lvl" + (idx < 0 ? " soon" : "");
+      const locked = idx >= 0 && !canPick(n);
+      b.className = "lvl" + (idx < 0 ? " soon" : "") + (locked ? " locked" : "") + (n > 30 && n % 10 === 0 ? " entry" : "");
       b.textContent = n;
-      if (idx >= 0) b.addEventListener("click", () => { audio(); startLevel(idx); });
+      if (locked) b.addEventListener("click", () => {
+        const from = Math.floor(n / 10) * 10;
+        selToast(`Level ${n} erreicht ihr mit «Weiter» ab Level ${from}.`);
+      });
+      else if (idx >= 0) b.addEventListener("click", () => { audio(); startLevel(idx); });
       grid.appendChild(b);
     }
   }
@@ -1124,6 +1351,19 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     ctx.fillStyle = "#fbfdff"; ctx.beginPath(); ctx.arc(-ts * .15, 0, ts * .06, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
+  function drawBall(cx, cy, ts, a) {
+    const r = ts * .36 * (.6 + .4 * a);
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = "rgba(30,60,90,.15)"; ellipse(ctx, cx, cy + r * .9, r * .8, r * .2); ctx.fill();
+    const gr = ctx.createRadialGradient(cx - r * .35, cy - r * .35, r * .1, cx, cy, r);
+    gr.addColorStop(0, "#ffffff"); gr.addColorStop(.7, "#eef5fb"); gr.addColorStop(1, "#bcd3e6");
+    ctx.fillStyle = gr; ctx.beginPath(); ctx.arc(cx, cy, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#a9c2d8"; ctx.lineWidth = ts * .025; ctx.stroke();
+    ctx.fillStyle = "rgba(169,194,216,.7)";
+    for (const [dx, dy, s] of [[.3, .2, .09], [-.15, .35, .07], [.05, -.1, .05], [-.35, -.05, .06]]) {
+      ctx.beginPath(); ctx.arc(cx + dx * r, cy + dy * r, s * r * 1.6, 0, Math.PI * 2); ctx.fill(); }
+    ctx.restore();
+  }
   function drawBox(cx, cy, ts) {
     const s = ts * .8, x = cx - s / 2, y = cy - s / 2;
     ctx.fillStyle = "rgba(0,0,0,.12)"; rr(ctx, x + ts * .03, y + ts * .06, s, s, ts * .1); ctx.fill();
@@ -1178,6 +1418,27 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     } else if (t === "H") {
       const c = Engine.houseColorAt(state, x, y);
       drawHouse(c, px, py, ts, state.solved[c], state.players[c].inside, now);
+    } else if (t === "o" && state.tiles[y * state.w + x] === "d") {   // eingebrochenes Eis: Wasser
+      ctx.fillStyle = "#2f6b97"; rr(ctx, px + ts * .06, py + ts * .06, ts * .88, ts * .88, ts * .2); ctx.fill();
+      ctx.strokeStyle = "rgba(255,255,255,.45)"; ctx.lineWidth = ts * .04; ctx.lineCap = "round";
+      const wv = Math.sin(now / 400 + x) * ts * .03;
+      for (const k of [.38, .62]) { ctx.beginPath(); ctx.moveTo(px + ts * .25, py + ts * k + wv);
+        ctx.quadraticCurveTo(px + ts * .5, py + ts * (k - .08) - wv, px + ts * .75, py + ts * k + wv); ctx.stroke(); }
+    } else if (t === "d") {                       // dünnes Eis
+      ctx.fillStyle = "#e4f4fc"; ctx.fillRect(px, py, ts, ts);
+      ctx.strokeStyle = "#8fc3e0"; ctx.lineWidth = ts * .035; ctx.lineCap = "round"; ctx.lineJoin = "round"; ctx.beginPath();
+      ctx.moveTo(px + ts * .15, py + ts * .3); ctx.lineTo(px + ts * .4, py + ts * .45); ctx.lineTo(px + ts * .35, py + ts * .7); ctx.lineTo(px + ts * .55, py + ts * .88);
+      ctx.moveTo(px + ts * .4, py + ts * .45); ctx.lineTo(px + ts * .7, py + ts * .38); ctx.lineTo(px + ts * .88, py + ts * .5);
+      ctx.moveTo(px + ts * .7, py + ts * .38); ctx.lineTo(px + ts * .62, py + ts * .12); ctx.stroke();
+      ctx.strokeStyle = "rgba(120,180,210,.5)"; ctx.lineWidth = 1; ctx.strokeRect(px + .5, py + .5, ts - 1, ts - 1);
+    } else if (t === "t") {                       // Tunnel-Eingang
+      ctx.fillStyle = "#c9d8e5"; ctx.beginPath(); ctx.ellipse(px + ts / 2, py + ts * .88, ts * .46, ts * .6, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "#7f93a6";
+      for (let k = 0; k < 7; k++) { const a = Math.PI + k / 6 * Math.PI; ctx.beginPath();
+        ctx.arc(px + ts / 2 + Math.cos(a) * ts * .36, py + ts * .88 + Math.sin(a) * ts * .48, ts * .08, 0, Math.PI * 2); ctx.fill(); }
+      ctx.fillStyle = "#1c2733"; ctx.beginPath(); ctx.ellipse(px + ts / 2, py + ts * .9, ts * .27, ts * .38, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
+      ctx.fillStyle = "rgba(255,207,63,.85)"; ctx.font = `bold ${ts * .22}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+      ctx.fillText("⇄", px + ts / 2, py + ts * .7);
     } else if (t === "o") {                       // Loch
       ctx.fillStyle = "#4a3b2c"; ellipse(ctx, px + ts / 2, py + ts / 2, ts * .42, ts * .38); ctx.fill();
       ctx.fillStyle = "#1f1712"; ellipse(ctx, px + ts / 2, py + ts * .55, ts * .34, ts * .28); ctx.fill();
@@ -1212,7 +1473,7 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
       ctx.lineTo(-ts * .32, -ts * .12); ctx.lineTo(-ts * .32, ts * .12); ctx.lineTo(-ts * .05, ts * .12);
       ctx.lineTo(-ts * .05, ts * .3); ctx.closePath(); ctx.fill(); ctx.restore();
     }
-    if (state.tiles[y * state.w + x] === "o" && state.filled[y * state.w + x]) {   // gefülltes Loch
+    if ("od".includes(state.tiles[y * state.w + x]) && state.filled[y * state.w + x]) {   // gefülltes Loch
       ctx.fillStyle = "#c79a68"; rr(ctx, px + ts * .1, py + ts * .1, ts * .8, ts * .8, ts * .1); ctx.fill();
       ctx.strokeStyle = "#a7774a"; ctx.lineWidth = ts * .04;
       for (let i = 1; i < 3; i++) { ctx.beginPath(); ctx.moveTo(px + ts * .1, py + ts * (.1 + i * .27)); ctx.lineTo(px + ts * .9, py + ts * (.1 + i * .27)); ctx.stroke(); }
@@ -1249,7 +1510,9 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     state.objects.forEach(o => {
       const v = vis["o" + o.id]; if (v.a < .02) return;
       const cx = ox + (v.x + .5) * ts, cy = oy + (v.y + .5) * ts;
-      if (o.kind === "box") drawBox(cx, cy, ts); else drawKey(cx, cy, ts, o.color, v.a);
+      if (o.kind === "box") drawBox(cx, cy, ts);
+      else if (o.kind === "ball") drawBall(cx, cy, ts, v.a);
+      else drawKey(cx, cy, ts, o.color, v.a);
     });
     for (const c of ["g","b"]) {
       const v = vis[c]; if (v.s < .03) continue;

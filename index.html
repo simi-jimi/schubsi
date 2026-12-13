@@ -38,6 +38,15 @@
   .btn:active { transform:translateY(4px); box-shadow:0 1px 0 var(--edge); }
   #btnRestart { background:#ffd56b; box-shadow:0 5px 0 #d1a536; }
   #btnHint { background:#fff3c4; box-shadow:0 5px 0 #d8c27a; }
+  .coinbox { background:#fff; min-width:84px; }
+  .coinbox.bump { animation:coinbump .5s; }
+  @keyframes coinbump { 30% { transform:scale(1.25); background:#ffe680; } }
+  .wincoins { font-size:22px; margin:-8px 0 16px; color:#8a6d00; font-weight:bold; }
+  #teacher { position:fixed; z-index:8; }
+  .tcard h3 { margin:4px 0 14px; font-size:26px; }
+  .tcard input { font-size:20px; padding:10px 12px; border-radius:12px; border:2px solid var(--edge); width:160px; }
+  .tcard .btn { margin:6px; }
+  #tInfo { font-size:18px; margin:0 0 10px; }
   #toast { position:absolute; top:4px; left:50%; transform:translateX(-50%); z-index:2; pointer-events:none; white-space:nowrap;
     background:#fffaf0; border-radius:16px; padding:8px 18px; font-size:22px; font-weight:bold; box-shadow:0 4px 0 var(--edge); }
   .hintbtn { animation:hintpulse .7s ease-in-out infinite; outline:5px solid #ffcf3f; outline-offset:2px; }
@@ -52,7 +61,13 @@
   .dpad.green { left:8px; } .dpad.blue { right:8px; }
   @media (max-height:640px) {
     #logo { width:120px !important; height:60px !important; }
-    #select { gap:6px; padding:10px; }
+    #select { gap:6px; padding:10px; justify-content:flex-start; }
+    #select > * { flex-shrink:0; }
+    .title-row { margin-top:auto; }
+    #levelGrid { margin-bottom:auto; }
+    .lvl { max-height:7.6vh; border-radius:12px; box-shadow:0 3px 0 var(--edge); }
+    .lvl.entry { box-shadow:0 3px 0 #d8c27a; }
+    .sub { margin:0 0 4px; }
     header { padding:6px 12px 2px; }
     #levelTitle { font-size:20px; }
     .btn { padding:8px 14px; font-size:17px; }
@@ -66,6 +81,8 @@
     #winPic { width:110px !important; height:55px !important; }
     .card h2 { font-size:32px; margin:0 0 4px; }
     .winhints { font-size:16px; margin:0 0 8px; }
+    .wincoins { font-size:16px; margin:0 0 8px; }
+    .coinbox { min-width:64px; }
     .btn.big { font-size:22px; padding:9px 28px; }
     .btn.small { margin-top:8px; font-size:15px; padding:6px 14px; }
   }
@@ -107,6 +124,7 @@
   <header>
     <button id="btnLevels" class="btn">☰ Levels</button>
     <div id="levelTitle"></div>
+    <button id="coinBox" class="btn coinbox" aria-label="Münzen">🪙 <span id="coinNum">0</span></button>
     <button id="btnHint" class="btn">💡 Tipp</button>
     <button id="btnRestart" class="btn">↻ Nochmal</button>
   </header>
@@ -128,9 +146,24 @@
       <canvas id="winPic" width="440" height="220" style="width:220px;height:110px"></canvas>
       <h2>Geschafft!</h2>
       <p id="winHints" class="winhints"></p>
+      <p id="winCoins" class="wincoins"></p>
       <button id="btnNext" class="btn big">Weiter ▶</button>
       <button id="btnWinLevels" class="btn small">☰ Levels</button>
     </div>
+  </div>
+</div>
+
+<div id="teacher" class="overlay hidden">
+  <div class="card tcard">
+    <h3>Für die Lehrperson</h3>
+    <div id="tLock"><input id="tCode" type="password" autocomplete="off" placeholder="Code" aria-label="Code">
+      <button id="tOk" class="btn">OK</button></div>
+    <div id="tTools" class="hidden">
+      <p id="tInfo"></p>
+      <button id="tPlus" class="btn">+10 Münzen</button>
+      <button id="tReset" class="btn">Alles zurücksetzen</button>
+    </div>
+    <button id="tClose" class="btn small">Schliessen</button>
   </div>
 </div>
 
@@ -155,6 +188,9 @@
        d  dünnes Eis (bricht ein, wenn ein Pinguin es verlässt)
        s  Schneeball (rollt, bis er anstösst)
        t  Tunnel-Eingang (genau 2 pro Level, verbindet die beiden Eingänge)
+       h  schwerer Schneeblock (nur zu zweit: der andere Pinguin steht direkt dahinter)
+       1  grünes Feld (nur der grüne Pinguin)    2  blaues Feld (nur der blaue Pinguin)
+       c  Münze (freiwillig, bringt eine Münze für Tipps)
      ============================================================ -->
 <script id="levels">
 const LEVELS = [
@@ -562,6 +598,191 @@ const LEVELS = [
     "q......|.......",
     "...G...|...B...",
   ]},
+  { nr: 51, name: "Nur für mich", map: [
+    "g22...t|t#1c#.b",
+    "11##..#|2..2#.2",
+    "2.p...c|..22...",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 52, name: "Farbenspiel", map: [
+    "g...2#t|t.....b",
+    "2...1.2|#....c#",
+    "21#..22|##..2#2",
+    "..p1222|1.#.1#.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 53, name: "Bunte Kisten", map: [
+    "g22.#2t|t11.1.b",
+    ".k....1|.2#..k1",
+    "..111..|12..##1",
+    "c#p.#.2|1222#.2",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 54, name: "Farbe und Eis", map: [
+    "g..111t|t21..1b",
+    "i#i111.|....#.i",
+    "#ii.2.2|22i2.i1",
+    "i2p..1c|ii.212c",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 55, name: "Farbe und Knackeis", map: [
+    "g.1...t|t..#1.b",
+    "221.22.|..21d.1",
+    "..d2.d#|d....#d",
+    "ddp.21d|22..2c2",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 56, name: "Der Schneeblock", map: [
+    "g.....t|t.#...b",
+    "..#h###|#.#..##",
+    ".....#.|#......",
+    "..p..#.|.#...#c",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 57, name: "Stell dich hinter mich", map: [
+    "g.....t|t.....b",
+    "..h##..|.#..h.#",
+    ".#..##.|#..#.c#",
+    "..p..c#|.....#.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 58, name: "Block ins Loch", map: [
+    "g.....t|t.#o#.b",
+    "..#ho##|#..h..o",
+    ".o...#o|#....#c",
+    "..p...c|#...#.#",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 59, name: "Block auf Eis", map: [
+    "g#..iit|t...i#b",
+    "iiih..i|ii.i##.",
+    "#.#.#ii|...ii.i",
+    "#i.#c.i|i.i.i##",
+    "iip.#i.|.i#.cii",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 60, name: "Zwischenprüfung II", map: [
+    "gi.2iit|t11ii2b",
+    "1i2h.#i|.#.h...",
+    "1.11..#|2.21.1i",
+    "..p...c|.1#.2.2",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 61, name: "Alles auf einmal", map: [
+    "g2....t|t.2i##b",
+    ".sih##.|2i..#2.",
+    ".1...c#|#1#2..o",
+    "..#1111|c1.#2..",
+    "1.p.122|.i...2.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 62, name: "Glatte Farben", map: [
+    "g1i#.it|t112iib",
+    "2.#..21|.i.1.i1",
+    "#.1121#|2#22.ii",
+    "2i#2..#|#1#.i2i",
+    "1.pi21i|c2..i11",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 63, name: "Hebel und Farben", map: [
+    "g.l2#2t|t.Z.l.b",
+    ".2#.1.2|1l1.1l.",
+    ".##..#.|.lc#A.#",
+    "..p1l.l|c.#2.#.",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 64, name: "Einbahn-Farben", map: [
+    "g#c1.2t|t.....b",
+    "12>..>1|1.#..1.",
+    "..<.2.2|1.<...#",
+    "#1p...#|2.#.#2c",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 65, name: "Rollender Block", map: [
+    "g.....t|t#.#..b",
+    ".s#h##.|...#...",
+    "....#..|.#.##.#",
+    "#.p.##c|c#.....",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 66, name: "Farbblock", map: [
+    "g12.2.t|t#..##b",
+    "21.h#12|2.##222",
+    "1...2c1|21.1..#",
+    ".1p....|..2.2..",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 67, name: "Block-Labyrinth", map: [
+    "g.....t|t.....b",
+    ".o.h##.|o#.h.#.",
+    "..#.#c#|...##..",
+    ".#.....|c##...#",
+    "..p..##|#...#..",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 68, name: "Alles in Farbe", map: [
+    "gc11d.t|td2#c2b",
+    ".##h.21|dddi1i1",
+    "1....##|iid2di#",
+    "#21#1##|1.#.dd1",
+    "..p1i.2|.##d#.#",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 69, name: "Brechender Block", map: [
+    "god...t|to.od.b",
+    "..dh...|....d..",
+    ".o#o..#|do.do#.",
+    "..pd.oo|.d#.##c",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
+  { nr: 70, name: "Pinguin-Grossmeister", map: [
+    "g.d1o2t|t...2.b",
+    ".s.h2..|.#.ho1d",
+    "#21o#d1|.i2.di.",
+    "..2i.21|id12#..",
+    "iop...c|2i.i.dc",
+    "###P###|###Q###",
+    "q......|.......",
+    "...G...|...B...",
+  ]},
 ];
 </script>
 
@@ -576,15 +797,17 @@ const Engine = (() => {
 
   function parse(def) {
     const rows = def.map, h = rows.length, w = rows[0].length;
-    const tiles = [], players = {}, objects = [], houses = {}, locks = {}, plates = {};
+    const tiles = [], players = {}, objects = [], houses = {}, locks = {}, plates = {}, coins = [];
     rows.forEach((r, y) => {
       if (r.length !== w) throw new Error(`Level "${def.name}": Zeile ${y+1} hat ${r.length} statt ${w} Zeichen`);
       for (let x = 0; x < w; x++) {
         const c = r[x];
         let t = ".";
-        if ("#|=oil^v<>dt".includes(c)) t = c;
+        if ("#|=oil^v<>dt12".includes(c)) t = c;
         else if (c === "g" || c === "b") players[c] = { x, y, inside:false, dir:"down" };
         else if (c === "s") objects.push({ kind:"ball", x, y });
+        else if (c === "h") objects.push({ kind:"heavy", x, y });
+        else if (c === "c") coins.push({ x, y, taken:false });
         else if (c === "G") { houses.g = { x, y }; t = "H"; }
         else if (c === "B") { houses.b = { x, y }; t = "H"; }
         else if (c === "X") objects.push({ kind:"key", color:"g", x, y });
@@ -606,7 +829,7 @@ const Engine = (() => {
     const tunnels = [];
     tiles.forEach((t, i) => { if (t === "t") tunnels.push(i); });
     if (tunnels.length !== 0 && tunnels.length !== 2) throw new Error(`Level "${def.name}": Tunnel braucht genau 2 Eingänge`);
-    return { w, h, tiles, players, objects, houses, locks, plates, tunnels,
+    return { w, h, tiles, players, objects, houses, locks, plates, tunnels, coins,
              solved: { g: !locks.g, b: !locks.b }, filled: {}, broken: {}, lever: false };
   }
 
@@ -643,6 +866,7 @@ const Engine = (() => {
     const t = tileAt(s, x, y);
     if (t === "#" || t === "|" || t === "=" || t === "o") return false;
     if (t === "H") return houseColorAt(s, x, y) === c && s.solved[c];
+    if ((t === "1" && c !== "g") || (t === "2" && c !== "b")) return false;   // Farbfelder
     if (DOORS.includes(t) && !doorOpen(s, x, y)) return false;
     if (!arrowOk(t, dir)) return false;
     if (t === "t") {                                            // Tunnel: der andere Ausgang muss frei sein
@@ -674,10 +898,15 @@ const Engine = (() => {
       const ev = o.kind === "ball" ? "roll" : "slide"; if (!events.includes(ev)) events.push(ev);
     }
   }
+  // Münze auf dem Feld? (Münzen ändern nichts an den Regeln, sie zählen nur für Tipps)
+  function collect(s, p, events) {
+    for (const m of s.coins) if (!m.taken && m.x === p.x && m.y === p.y) { m.taken = true; events.push("coin:" + s.coins.indexOf(m)); }
+  }
   // Schubsi ist auf ein Feld gekommen: Häuschen, Hebel, Eis
   function settlePlayer(s, c, dir, events) {
     const p = s.players[c], [dx, dy] = DIRS[dir];
     for (;;) {
+      collect(s, p, events);
       const t = tileAt(s, p.x, p.y);
       if (t === "H") { p.inside = true; events.push("home:" + c); return; }
       if (t === "l") { s.lever = !s.lever; events.push("lever"); return; }
@@ -705,6 +934,10 @@ const Engine = (() => {
     const o = objAt(s, nx, ny);
     if (o) {
       const tx = nx + dx, ty = ny + dy;
+      if (o.kind === "heavy") {                                  // nur zu zweit: Helfer direkt dahinter
+        const q = s.players[c === "g" ? "b" : "g"];
+        if (q.inside || q.x !== p.x - dx || q.y !== p.y - dy) return { moved:false, events:["heavy"] };
+      }
       if (!arrowOk(tileAt(s, nx, ny), dirName) || !canObjectEnter(s, o, tx, ty, dirName)) return { moved:false, events:["bump"] };
       o.x = tx; o.y = ty;
       settleObject(s, o, dirName, events);
@@ -728,7 +961,8 @@ const Engine = (() => {
 
   function clone(s) {
     return { ...s, players:{ g:{ ...s.players.g }, b:{ ...s.players.b } },
-             objects: s.objects.map(o => ({ ...o })), solved:{ ...s.solved }, filled:{ ...s.filled }, broken:{ ...s.broken } };
+             objects: s.objects.map(o => ({ ...o })), solved:{ ...s.solved }, filled:{ ...s.filled }, broken:{ ...s.broken },
+             coins: s.coins.map(m => ({ ...m })) };
   }
   function key(s) {
     const pk = c => { const p = s.players[c]; return p.inside ? "in" : p.x + "," + p.y; };
@@ -781,8 +1015,9 @@ function compile(def) {
   const plates = { p: [], q: [], r: [] }, lock = [-1, -1], holes = [], thin = [], tun = [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
     const c = rows[y][x], i = y * w + x; let t = ".";
-    if ("#|=oil^v<>dt".includes(c)) { t = c; if (c === "o" || c === "d") holes.push(i); if (c === "d") thin.push(i); if (c === "t") tun.push(i); }
+    if ("#|=oil^v<>dt12".includes(c)) { t = c; if (c === "o" || c === "d") holes.push(i); if (c === "d") thin.push(i); if (c === "t") tun.push(i); }
     else if (c === "s") { objs.push(i); kind.push("ball"); color.push(-1); }
+    else if (c === "h") { objs.push(i); kind.push("heavy"); color.push(-1); }
     else if (c === "g") players[0] = i; else if (c === "b") players[1] = i;
     else if (c === "G") { t = "H"; houseOf[i] = 0; } else if (c === "B") { t = "H"; houseOf[i] = 1; }
     else if (c === "X" || c === "Y") { objs.push(i); kind.push("key"); color.push(c === "X" ? 0 : 1); }
@@ -841,6 +1076,7 @@ function makeSolver(L) {
     if (c < 0) return false; const t = tileOf(st, c);
     if (t === "#" || t === "|" || t === "=" || t === "o") return false;
     if (t === "H") return L.houseOf[c] === who && solved(st, who);
+    if ((t === "1" && who !== 0) || (t === "2" && who !== 1)) return false;
     if (isDoor(t) && !doorOpen(st, c)) return false;
     if (!arrowOk(t, d)) return false;
     if (t === "t" && occ(st, otherTun(c))) return false;
@@ -875,6 +1111,7 @@ function makeSolver(L) {
     const oi = objAt(st, nc), ns = st.slice();
     if (oi >= 0) {
       const tc = L.nb[nc][d];
+      if (L.kind[oi - 2] === "heavy" && st[1 - who] !== L.nb[p][d ^ 1]) return null;   // Helfer direkt dahinter?
       if (!arrowOk(tileOf(st, nc), d) || !canObj(st, oi - 2, tc, d)) return null;
       ns[oi] = tc; settleObj(ns, oi, d);
       if (canPlayer(ns, who, nc, d) && objAt(ns, nc) < 0) { ns[who] = nc; settlePlayer(ns, who, d); }
@@ -947,6 +1184,7 @@ function makeSolver(L) {
     return { type: "deadend" };
   }
   return {
+    _move: move, _enc: enc, _dec: dec,                         // für Werkzeuge (Münzen platzieren)
     hint, traps, IN, GONE,
     full: (limit = 1.6e7) => bfs([0, 1], st => st[0] === IN && st[1] === IN, limit),
     solo: (who, limit = 5e6) => bfs([who], st => st[who] === IN, limit),
@@ -1042,6 +1280,8 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     crack: () => { tone(2200, 0.03, "square", 0.05, 900); tone(1600, 0.05, "square", 0.04, 500, 0.04); tone(180, 0.25, "sine", 0.08, 60, 0.08); },
     roll: () => tone(260, 0.35, "triangle", 0.06, 140),
     tunnel: () => { tone(400, 0.12, "sine", 0.08, 900); tone(900, 0.12, "sine", 0.08, 400, 0.12); },
+    coin: () => { tone(1320, 0.08, "square", 0.05); tone(1760, 0.16, "square", 0.05, null, 0.07); },
+    heavy: () => { tone(90, 0.18, "sawtooth", 0.06, 70); },
     win: () => [523, 659, 784, 1047, 784, 1047].forEach((f, i) => tone(f, 0.18, "square", 0.05, null, 0.9 + i * 0.12)),
   };
   function cheer() {
@@ -1064,8 +1304,19 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     $("game").classList.add("hidden"); $("select").classList.remove("hidden");
     state = null; drawLogo($("logo"));
   }
-  // Ab Level 30 nur die Zehner als Einstieg (30, 40, 50). Dazwischen geht es nur mit «Weiter».
-  const LEVEL_COUNT = 50;
+  // ---------- Münzen (auf dem iPad gespeichert, ohne Namen) ----------
+  const STORE = "schubsi-muenzen-v1", START_COINS = 3, TEACHER_CODE = "pinguin";
+  let purse = { coins: START_COINS, solved: {}, got: {} };
+  try { const j = JSON.parse(localStorage.getItem(STORE)); if (j && typeof j.coins === "number") purse = { solved: {}, got: {}, ...j }; } catch (e) {}
+  function savePurse() { try { localStorage.setItem(STORE, JSON.stringify(purse)); } catch (e) {} }
+  function showCoins(bump) {
+    $("coinNum").textContent = purse.coins;
+    if (bump) { const b = $("coinBox"); b.classList.remove("bump"); void b.offsetWidth; b.classList.add("bump"); }
+  }
+  let coinsFound = 0;                                      // in diesem Durchgang neu gefundene Münzen
+
+  // Ab Level 30 nur die Zehner als Einstieg (30, 40, 50 …). Dazwischen geht es nur mit «Weiter».
+  const LEVEL_COUNT = 70;
   const canPick = n => n <= 30 || n % 10 === 0;
   let selTimer = null;
   function selToast(text) {
@@ -1091,7 +1342,7 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
   function startLevel(i) {
     cur = i; won = false; particles = [];
     state = Engine.parse(LEVELS[i]);
-    hintCount = 0; version++; clearHint(); solverL = FastSolver.compile(LEVELS[i]);
+    hintCount = 0; coinsFound = 0; version++; clearHint(); solverL = FastSolver.compile(LEVELS[i]); showCoins();
     vis = {};
     for (const c of ["g","b"]) { const p = state.players[c]; vis[c] = { x:p.x, y:p.y, s:1 }; }
     state.objects.forEach(o => vis["o" + o.id] = { x:o.x, y:o.y, a:1 });
@@ -1118,11 +1369,24 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     for (const e of r.events) {
       if (e.startsWith("home:")) cheer();
       else if (e.startsWith("unlock:")) SFX.unlock();
+      else if (e.startsWith("coin:")) {
+        const k = LEVELS[cur].nr + ":" + e.slice(5);
+        SFX.coin();
+        if (!purse.got[k]) { purse.got[k] = true; purse.coins++; coinsFound++; savePurse(); showCoins(true); toast("+1 🪙 gefunden!", 1500); }
+        else toast("Diese Münze habt ihr schon geholt.", 1500);
+      }
       else if (SFX[e]) SFX[e]();
     }
     if (r.events.includes("win")) {
       won = true; confetti();
       $("winHints").textContent = hintCount === 0 ? "ohne Tipp!" : `mit ${hintCount} ${hintCount === 1 ? "Tipp" : "Tipps"}`;
+      const nr = LEVELS[cur].nr; let earned = 0;
+      if (!purse.solved[nr]) { earned = hintCount === 0 ? 2 : 1; purse.solved[nr] = true; purse.coins += earned; savePurse(); }
+      const parts = [];
+      if (earned) parts.push(`+${earned} 🪙 fürs Level`);
+      if (coinsFound) parts.push(`+${coinsFound} 🪙 gefunden`);
+      $("winCoins").textContent = parts.length ? parts.join(" · ") : "Schon einmal geschafft: keine neuen Münzen";
+      setTimeout(() => showCoins(earned > 0), 1500);
       setTimeout(() => { drawWinPic(); $("win").classList.remove("hidden"); }, 1500);
     }
   }
@@ -1167,14 +1431,19 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     hintBusy = false;
     if (r.v !== version || !state || won) { $("toast").classList.add("hidden"); return; }   // inzwischen gespielt
     if (r.type === "move") {
+      if (purse.coins < 1) {
+        toast("Keine Münzen! Schafft ein Level ohne Tipp, dann gibt es 2 🪙.", 3500);
+        $("coinBox").classList.add("hintbtn"); setTimeout(() => $("coinBox").classList.remove("hintbtn"), 2500);
+        return;
+      }
+      purse.coins--; savePurse(); showCoins(true);
       hintCount++;
       const c = r.who === 0 ? "g" : "b";
       hintShow = { c, dir: r.dir };
       document.querySelector(`.dpad[data-p="${c}"] button[data-d="${r.dir}"]`).classList.add("hintbtn");
       toast(`Tipp: <span style="color:${COL[c].dark}">${c === "g" ? "Grün" : "Blau"} ${ARROWS[r.dir]}</span>`);
       tone(880, 0.1, "sine", 0.07, 1320);
-    } else if (r.type === "deadend") {
-      hintCount++;
+    } else if (r.type === "deadend") {                    // gratis
       $("btnRestart").classList.add("hintbtn");
       toast("Sackgasse! Drückt auf ↻ Nochmal.");
       tone(300, 0.2, "sine", 0.08, 200);
@@ -1183,6 +1452,22 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     }
   }
   $("btnHint").addEventListener("click", askHint);
+
+  // Lehrperson: 5-mal schnell auf den Münzvorrat tippen
+  let taps = [];
+  $("coinBox").addEventListener("click", () => {
+    const now = Date.now(); taps = taps.filter(t => now - t < 2500); taps.push(now);
+    if (taps.length >= 5) { taps = []; $("tCode").value = ""; $("tLock").classList.remove("hidden"); $("tTools").classList.add("hidden"); $("teacher").classList.remove("hidden"); }
+    else toast(`Ihr habt ${purse.coins} 🪙. Ein Tipp kostet 1 🪙.`, 2200);
+  });
+  function teacherInfo() { $("tInfo").textContent = `Münzen: ${purse.coins} · geschaffte Levels: ${Object.keys(purse.solved).length}`; }
+  $("tOk").addEventListener("click", () => {
+    if ($("tCode").value.trim().toLowerCase() === TEACHER_CODE) { $("tLock").classList.add("hidden"); $("tTools").classList.remove("hidden"); teacherInfo(); }
+    else { $("tCode").value = ""; $("tCode").placeholder = "falscher Code"; }
+  });
+  $("tPlus").addEventListener("click", () => { purse.coins += 10; savePurse(); showCoins(true); teacherInfo(); });
+  $("tReset").addEventListener("click", () => { purse = { coins: START_COINS, solved: {}, got: {} }; savePurse(); showCoins(true); teacherInfo(); });
+  $("tClose").addEventListener("click", () => $("teacher").classList.add("hidden"));
 
   // Touch-Steuerkreuze (gedrückt halten = weiterlaufen)
   document.querySelectorAll(".dpad").forEach(pad => {
@@ -1202,6 +1487,8 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
   const KEYS = { w:["g","up"], a:["g","left"], s:["g","down"], d:["g","right"],
     ArrowUp:["b","up"], ArrowLeft:["b","left"], ArrowDown:["b","down"], ArrowRight:["b","right"] };
   document.addEventListener("keydown", e => {
+    if (e.target && e.target.tagName === "INPUT") { if (e.key === "Enter") $("tOk").click(); return; }   // Code-Feld
+    if (!$("teacher").classList.contains("hidden")) return;
     if (!state) return;
     if (e.shiftKey && (e.key === "N" || e.key === "n")) { goNext(); return; }   // Lehrperson: Level überspringen
     if (!$("win").classList.contains("hidden") && e.key === "Enter") { goNext(); return; }
@@ -1351,6 +1638,34 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
     ctx.fillStyle = "#fbfdff"; ctx.beginPath(); ctx.arc(-ts * .15, 0, ts * .06, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
+  function drawHeavy(cx, cy, ts, a) {             // schwerer Schneeblock mit «2»-Abzeichen
+    const s = ts * .9 * (.6 + .4 * a), x = cx - s / 2, y = cy - s / 2;
+    ctx.save(); ctx.globalAlpha = a;
+    ctx.fillStyle = "rgba(30,60,90,.18)"; rr(ctx, x + ts * .03, y + ts * .07, s, s, ts * .12); ctx.fill();
+    const gr = ctx.createLinearGradient(x, y, x, y + s); gr.addColorStop(0, "#ffffff"); gr.addColorStop(1, "#c4d8e8");
+    ctx.fillStyle = gr; ctx.strokeStyle = "#7f9bb3"; ctx.lineWidth = ts * .05;
+    rr(ctx, x, y, s, s, ts * .12); ctx.fill(); ctx.stroke();
+    ctx.strokeStyle = "#a9c2d8"; ctx.lineWidth = ts * .035; ctx.beginPath();
+    ctx.moveTo(x + s * .1, y + s * .5); ctx.lineTo(x + s * .9, y + s * .5); ctx.moveTo(x + s * .5, y + s * .1); ctx.lineTo(x + s * .5, y + s * .5);
+    ctx.moveTo(x + s * .3, y + s * .5); ctx.lineTo(x + s * .3, y + s * .9); ctx.moveTo(x + s * .7, y + s * .5); ctx.lineTo(x + s * .7, y + s * .9); ctx.stroke();
+    ctx.fillStyle = "#ffcf3f"; ctx.beginPath(); ctx.arc(x + s * .78, y + s * .22, ts * .17, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#c99a1a"; ctx.lineWidth = ts * .03; ctx.stroke();
+    ctx.fillStyle = "#5a4300"; ctx.font = `bold ${ts * .22}px sans-serif`; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+    ctx.fillText("2", x + s * .78, y + s * .23);
+    ctx.restore();
+  }
+  function drawCoin(cx, cy, ts, faded, now) {
+    const r = ts * .22, bob = Math.sin(now / 300 + cx) * ts * .04, sq = Math.abs(Math.cos(now / 700 + cy));
+    ctx.save(); ctx.globalAlpha = faded ? .3 : 1;
+    ctx.fillStyle = "rgba(30,60,90,.15)"; ellipse(ctx, cx, cy + r * 1.3, r * .8, r * .25); ctx.fill();
+    ctx.translate(cx, cy + bob); ctx.scale(.35 + .65 * sq, 1);
+    ctx.fillStyle = "#f5c021"; ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = "#c08e0a"; ctx.lineWidth = ts * .035; ctx.stroke();
+    ctx.fillStyle = "#ffe27a"; ctx.beginPath();
+    for (let k = 0; k < 10; k++) { const a = -Math.PI / 2 + k * Math.PI / 5, rr2 = k % 2 ? r * .25 : r * .58; ctx.lineTo(Math.cos(a) * rr2, Math.sin(a) * rr2); }
+    ctx.closePath(); ctx.fill();
+    ctx.restore();
+  }
   function drawBall(cx, cy, ts, a) {
     const r = ts * .36 * (.6 + .4 * a);
     ctx.save(); ctx.globalAlpha = a;
@@ -1431,6 +1746,19 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
       ctx.moveTo(px + ts * .4, py + ts * .45); ctx.lineTo(px + ts * .7, py + ts * .38); ctx.lineTo(px + ts * .88, py + ts * .5);
       ctx.moveTo(px + ts * .7, py + ts * .38); ctx.lineTo(px + ts * .62, py + ts * .12); ctx.stroke();
       ctx.strokeStyle = "rgba(120,180,210,.5)"; ctx.lineWidth = 1; ctx.strokeRect(px + .5, py + .5, ts - 1, ts - 1);
+    } else if (t === "1" || t === "2") {          // Farbfeld: nur für einen Pinguin
+      const C = COL[t === "1" ? "g" : "b"];
+      ctx.fillStyle = t === "1" ? "#d3f2de" : "#d6e7fb"; ctx.fillRect(px, py, ts, ts);
+      ctx.strokeStyle = C.main; ctx.lineWidth = ts * .05; ctx.setLineDash([ts * .12, ts * .08]);
+      rr(ctx, px + ts * .08, py + ts * .08, ts * .84, ts * .84, ts * .12); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = C.main; ctx.globalAlpha = .55;                    // kleine Fussspuren
+      for (const [fx, fy, a] of [[.36, .62, -.3], [.62, .38, -.3]]) {
+        ctx.save(); ctx.translate(px + ts * fx, py + ts * fy); ctx.rotate(a);
+        ellipse(ctx, 0, 0, ts * .07, ts * .1); ctx.fill();
+        for (const tx of [-.06, 0, .06]) { ctx.beginPath(); ctx.arc(tx * ts, -ts * .13, ts * .025, 0, Math.PI * 2); ctx.fill(); }
+        ctx.restore();
+      }
+      ctx.globalAlpha = 1;
     } else if (t === "t") {                       // Tunnel-Eingang
       ctx.fillStyle = "#c9d8e5"; ctx.beginPath(); ctx.ellipse(px + ts / 2, py + ts * .88, ts * .46, ts * .6, 0, Math.PI, 0); ctx.closePath(); ctx.fill();
       ctx.fillStyle = "#7f93a6";
@@ -1512,7 +1840,12 @@ const JUBEL_MP3 = "SUQzBAAAAAABRFRYWFgAAAASAAADbWFqb3JfYnJhbmQATTRBIABUWFhYAAAAE
       const cx = ox + (v.x + .5) * ts, cy = oy + (v.y + .5) * ts;
       if (o.kind === "box") drawBox(cx, cy, ts);
       else if (o.kind === "ball") drawBall(cx, cy, ts, v.a);
+      else if (o.kind === "heavy") drawHeavy(cx, cy, ts, v.a);
       else drawKey(cx, cy, ts, o.color, v.a);
+    });
+    state.coins.forEach((m, k) => {
+      if (m.taken) return;
+      drawCoin(ox + (m.x + .5) * ts, oy + (m.y + .5) * ts, ts, !!purse.got[LEVELS[cur].nr + ":" + k], now);
     });
     for (const c of ["g","b"]) {
       const v = vis[c]; if (v.s < .03) continue;
